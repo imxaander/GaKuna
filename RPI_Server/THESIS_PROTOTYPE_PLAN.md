@@ -1,0 +1,242 @@
+# Dynamic evacuation prototype plan
+
+This is a research prototype, not validated evacuation guidance. Do not describe
+the deterministic controller below as trained PPO. Existing automatic sign
+commands are separate and do not implement this plan.
+
+## Implementation batches
+
+1. **Routing core:** versioned graph, timestamped hazard snapshots, deterministic
+   all-node routing, and focused regression tests. Started as a standalone
+   module; it does not yet change the running system.
+2. **Dashboard integration:** the embedded production dashboard now consumes
+   the shared graph and offers display-only simulated inputs and route
+   visualization. The separate dashboard template remains divergent and is
+   not the production server's template; reconciling it is still pending.
+3. **Live data and heatmap:** the production dashboard has opt-in live
+   temperature routing and a normalized estimated heatmap for live or
+   simulated readings. Air and thermal timestamps are independent. Segment
+   accessibility is unknown in live mode until camera coverage is mapped.
+   Physical sensor and Pi performance validation remain outstanding.
+4. **Camera recognition:** an opt-in ORB printed-image matcher runs in a
+   separate worker and reports fresh matches without changing device commands.
+   Synthetic multi-image tests pass. Real reference pictures, recognition
+   evaluation, camera-to-segment calibration, and route/3D integration remain.
+5. **Supervised device testing:** a per-node test gate and heartbeat watchdog
+   are implemented in the server and updated node firmware. Existing automatic
+   rules run only during an armed test; firmware reports its requested state,
+   not verified physical outputs. Hardware testing, physical sign mapping,
+   route-to-sign control and evaluation of the watchdog remain outstanding.
+6. **Thesis evaluation:** create shared replay fixtures for Unity parity,
+   compare baselines, measure system latency and detection accuracy, and
+   document actual experimental results and limitations.
+
+Do not treat later batches as implemented until their acceptance tests and
+hardware checks have been completed.
+
+## Confirmed scope
+
+- The schematic has five nodes, a central ground-floor exit, and left, middle,
+  and right stairs connecting the two floors. `floorplans.md` describes an
+  older Unity graph that omits the middle connection and treats ground-floor
+  nodes as exits; it needs reconciliation with this confirmed layout.
+- The first milestone is a shared graph, hazard-aware routing, simulated inputs
+  and dashboard visualization. Physical sign control and camera recognition
+  follow separately.
+- Live readings and simulated temperatures are both needed. DHT air temperature
+  and MLX90640 surface temperatures must remain separate measurements; combine
+  their calibrated hazard scores, not the temperatures themselves.
+- The floor plan is not to scale. Demonstration thresholds and weights are not
+  site-validated and must be recorded with each experiment.
+- Seismic and structural damage must be marked simulated or unavailable unless
+  corresponding measurements are actually implemented and validated. The
+  current ESP node sends a placeholder seismic value.
+
+## Printed-image recognition
+
+Initial classes are **FIRE**, **BLOCKAGE**, and **CLEAR**, with **UNKNOWN** for
+missing, stale, or unrecognized frames. The planned inputs are fixed, large
+printed illustrations, including a cartoon fire and a pile of rocks or fallen
+cabinet. Multiple images may be visible in one frame.
+
+The experimental OpenCV ORB matcher supports multiple references and up to
+three instances of each reference per frame. Its geometric inlier ratio is
+not a calibrated probability. It runs only when a local reference config is
+explicitly enabled, and matches are labeled as test images. No match or stale
+input means unknown. Evaluate it using actual photos at varied distances,
+angles, lighting, and partial occlusion before relying on its output. If it
+cannot reliably distinguish and locate the images, consider a lightweight
+object detector trained on representative labeled images. A FIRE picture
+detection is not real fire detection.
+
+Calibrate each fixed camera's field of view and associate observable regions
+with specific graph segments. The mapping helper requires a detected polygon
+to fit wholly within one unambiguous convex region; overlapping or missing
+coverage stays unknown. BLOCKAGE takes precedence over CLEAR; FIRE is a
+marker only and overrides a CLEAR assertion to unknown. This mapping helper is
+not yet connected to the live routing engine. A camera image does not by
+itself establish an object's world coordinates or prove an unseen segment is
+clear. A detection should eventually produce a labeled, approximate segment
+marker in the 3D display.
+
+## Proposed deterministic routing: reference specification v1
+
+The routing core implements this specification in `routing.py` using
+`static/building_graph.json`. The production dashboard can request routes from
+simulated inputs or server-collected live readings; neither controls physical
+devices. Its defaults are
+not measured distances, scientifically calibrated fire thresholds, or proof
+of safe passage. Unity parity is not yet verified.
+Both implementations must use the same graph, snapshot, parameters and rounding
+rules, and be checked against shared test fixtures before claiming 1:1 results.
+
+The `calculate_routes` input is a JSON-compatible object with `timestamp`
+(Unix seconds), `source` (`live` or `simulated`), `nodes`, and `segments`.
+Each `nodes` entry is keyed by node ID and can contain `air` and `thermal`
+readings in the form `{"value": 25, "timestamp": 100}`. Missing readings or
+nodes are unknown. `segments` maps edge IDs to `clear`, `blocked`, or
+`unknown`; omitted segments are unknown. Invalid input raises `ValueError`.
+The result includes graph and algorithm versions, source, timestamp, node and
+point heat estimates, edge costs and status, and a route for each node. Costs
+are integer millionths; `prototype` means the input data were complete, not
+that a route has been verified as safe. The pure function and simulation endpoint do not log or send commands; a later
+integration must explicitly record snapshots/results.
+
+### Graph
+
+The following is the existing dashboard schematic graph, including the
+confirmed middle stairs. Coordinates are arbitrary drawing units. Floor heights
+are 0 and 2.65. Edges are bidirectional. Their IDs are the two endpoint IDs in
+lexicographic order, joined with `|`. Each edge's length is the Euclidean
+distance in `(x, y, height)`.
+
+| Point | Floor | x | y |
+| --- | ---: | ---: | ---: |
+| node_11 | 1 | 0.5 | 5.1 |
+| node_12 | 1 | 11.5 | 5.1 |
+| floor1_hall_mid | 1 | 6 | 5.1 |
+| floor1_exit | 1 | 6 | 6.72 |
+| floor1_left_stairs | 1 | 0.62 | 1.75 |
+| floor1_mid_stairs | 1 | 6 | 0.82 |
+| floor1_right_stairs | 1 | 11.38 | 1.75 |
+| node_21 | 2 | 0.5 | 5.1 |
+| node_22 | 2 | 6 | 5.1 |
+| node_23 | 2 | 11.5 | 5.1 |
+| floor2_left_stairs | 2 | 0.62 | 1.75 |
+| floor2_mid_stairs | 2 | 6 | 0.82 |
+| floor2_right_stairs | 2 | 11.38 | 1.75 |
+
+Edges: `node_11`--`floor1_hall_mid`, `node_12`--`floor1_hall_mid`,
+`floor1_hall_mid`--`floor1_exit`, `node_21`--`node_22`,
+`node_22`--`node_23`, `node_21`--`floor2_left_stairs`,
+`node_22`--`floor2_mid_stairs`, `node_23`--`floor2_right_stairs`,
+`floor2_left_stairs`--`floor1_left_stairs`,
+`floor2_mid_stairs`--`floor1_mid_stairs`,
+`floor2_right_stairs`--`floor1_right_stairs`,
+`floor1_left_stairs`--`node_11`, `floor1_mid_stairs`--`floor1_hall_mid`,
+`floor1_right_stairs`--`node_12`.
+
+### Input and heat
+
+Each snapshot contains an evaluation timestamp, source mode, and per-node air
+and thermal-maximum values with independent timestamps. A value is usable only
+when finite, not from the future, and at most 5 seconds old. Simulated values
+must carry timestamps too. Snapshot segment states are `blocked`, `clear`, or
+`unknown`; absence means `unknown`. A `clear` report is only evidence about
+the configured observable segment, not a guarantee of actual safety.
+
+For each usable reading define:
+
+```
+air_score     = clamp((air_c - 25) / (45 - 25), 0, 1)
+thermal_score = clamp((thermal_max_c - 30) / (80 - 30), 0, 1)
+```
+
+With both readings, node score = `0.6 * air_score + 0.4 * thermal_score`.
+With one reading, node score is that source's score, but is marked partial.
+With neither, the node score is unknown. These ranges and weights are proposed
+demo values only. They must be recorded with results and calibrated for the
+actual experiment; the resulting score is not a measured temperature.
+
+At any graph point, consider same-floor nodes no more than 6 drawing units
+away. Each usable node contributes weight `1 / max(distance, 0.25)^2`.
+The point's score is the weighted mean of those node scores; it is unknown if
+none contribute. Mark the point partial if any node within range is missing
+or has only one source. Draw the same estimated field on that floor, without
+interpolation across floors, and visibly distinguish unknown/partial coverage.
+The dashboard samples this field at the centers of a 24 by 12 grid over the
+12 by 6.1 drawing-unit floor area. The colors represent normalized hazard
+scores, not temperatures. The interpolation does not account for walls and
+does not establish the location of a fire.
+
+The live endpoint uses server receipt times, not client time. Each valid DHT
+sample and thermal maximum has its own timestamp; invalid samples clear that
+source, disconnected nodes are excluded, and reconnects require fresh samples.
+The ESP scalar thermal maximum is preferred when present; a valid thermal
+frame maximum is used only when the scalar field is absent. Live segment
+states are all unknown: existing camera/node blockage flags are not mapped to
+specific segments. The UI expires results and reports polling failures.
+
+### Route calculation
+
+For each edge, omit it if its snapshot state is `blocked`. Compute the mean of
+its two endpoint heat scores when both are available; otherwise its heat is
+unknown. An edge is uncertain if its segment state is `unknown`, either
+endpoint heat is unknown, or either endpoint heat is partial. For an unknown
+heat, use zero *only for calculating the secondary cost*, and retain the
+uncertain flag; never label it clear. Define:
+
+```
+edge_cost = round_half_up(edge_length * (1 + 3 * edge_heat), 6 decimals)
+route_key = (number_of_uncertain_edges, sum_of_edge_costs, point_id_sequence)
+```
+
+Choose the lexicographically smallest route key from each start to
+`floor1_exit`. Compare point IDs by Unicode code point and compare sequences
+element by element. Sum rounded edge costs as integer millionths to avoid
+floating-point accumulation differences. For deterministic graph calculations,
+compute distances in double precision and apply the stated rounding. This
+lexicographic objective always prefers fewer uncertain edges over any heat or
+distance benefit; it is a research policy choice, not a safety guarantee.
+
+The core uses a reverse shortest-path search with
+nonnegative costs. For shared signage, all nodes should follow one consistent
+next-hop tree to the exit; verify that reconstructed paths agree at junctions
+and do not loop. Return `no route` if none exists; otherwise flag any route
+with uncertain edges as provisional. A later integration should log each input,
+edge state and cost, route, decision, and algorithm/parameter version. Do not claim that an
+estimated hotspot is the actual location of a fire. The graph omits occupant
+congestion, smoke, and fire propagation unless explicitly modeled later.
+
+## Later physical test mode
+
+Physical actuation is permitted only in an explicitly enabled, supervised
+test. The current gate controls the existing temperature and camera commands;
+it does not yet integrate the route algorithm as a controller. Calibrate LEFT
+and RIGHT for each sign, including stairs.
+The floor-plan document does not provide complete physical sign orientations.
+
+The updated node firmware has a five-second heartbeat timeout that requests
+STOP and attempts to play the existing STOP track. It must be flashed and
+bench-tested; neither its software state report nor a successful network send
+proves that the hardware changed state. The server reports disconnections,
+requires explicit re-enabling after failure and rejects actuation for old
+firmware or before an arm acknowledgement. This is a demonstration fallback,
+not a validated real-emergency instruction. Hardware, timing, power and output
+failure behavior remain unverified.
+
+## Evaluation and thesis reporting
+
+Train PPO only if time permits; otherwise report the controller honestly as a
+deterministic baseline and do not imply the results came from a trained model.
+If PPO is later trained, ensure its observations are available on the physical
+system. The existing Unity design documents simulated fire coordinates as
+observations; those coordinates are not directly measured by the real sensors.
+
+Compare against static signage and a documented shortest-path baseline using
+repeatable, held-out scenarios and recorded seeds. Measure route completion,
+loops, blocked-path choices, path length, heat-exposure proxy, response latency,
+and simulated or measured evacuation time. Evaluate image recognition against
+labeled images. Separately evaluate actual sign/audio response and participant
+visibility, audibility, and comprehension under the study's approved protocol;
+do not report simulated outcomes as measured human outcomes.

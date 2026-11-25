@@ -1,0 +1,183 @@
+"""Experimental recognition of known printed test images, not real hazards."""
+
+import json
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+
+MARKER_CLASSES = frozenset({"FIRE", "BLOCKAGE", "CLEAR"})
+
+
+def load_recognizer(config_path):
+    """Load explicitly configured local reference images."""
+    config_path = Path(config_path)
+    with config_path.open(encoding="utf-8") as file:
+        config = json.load(file)
+    if not isinstance(config, dict) or set(config) != {"references"} or not isinstance(config["references"], list):
+        raise ValueError("Marker configuration must contain a references list")
+    references = {}
+    for reference in config["references"]:
+        if not isinstance(reference, dict) or set(reference) != {"id", "class", "path"}:
+            raise ValueError("Each marker reference needs id, class and path")
+        name, marker_class, path = reference["id"], reference["class"], reference["path"]
+        if not isinstance(name, str) or not name or name in references:
+            raise ValueError("Marker reference IDs must be unique nonempty strings")
+        if not isinstance(path, str) or not path:
+            raise ValueError(f"{name}: path must be a nonempty string")
+        image_path = config_path.parent / path
+        image_bytes = image_path.read_bytes()
+        if not image_bytes:
+            raise ValueError(f"{name}: reference image is empty")
+        image = cv2.imdecode(np.frombuffer(image_bytes, dtype=np.uint8), cv2.IMREAD_COLOR)
+        if image is None:
+            raise ValueError(f"{name}: unable to decode reference image")
+        references[name] = {"class": marker_class, "image": image}
+    return PrintedMarkerRecognizer(references)
+
+
+class PrintedMarkerRecognizer:
+    """Match configured reference images against a camera frame using ORB."""
+
+    def __init__(self, references):
+        if not isinstance(references, dict) or not references:
+            raise ValueError("At least one named reference is required")
+        if any(not isinstance(name, str) or not name for name in references):
+            raise ValueError("Reference names must be nonempty strings")
+        self.orb = cv2.ORB_create(nfeatures=1600, fastThreshold=7)
+        self.matcher = cv2.BFMatcher(cv2.NORM_HAMMING)
+        self.references = []
+        for name, reference in sorted(references.items()):
+            if not isinstance(reference, dict) or set(reference) != {"class", "image"}:
+                raise ValueError(f"{name}: expected class and image")
+            marker_class = reference["class"]
+            if not isinstance(marker_class, str) or marker_class not in MARKER_CLASSES:
+                raise ValueError(f"{name}: invalid marker class")
+            image = self._gray(reference["image"], name)
+            keypoints, descriptors = self.orb.detectAndCompute(image, None)
+            if descriptors is None or len(keypoints) < 12:
+                raise ValueError(f"{name}: reference has too few visual features")
+            self.references.append((name, marker_class, image.shape, keypoints, descriptors))
+
+    @staticmethod
+    def _gray(image, name):
+        if not isinstance(image, np.ndarray) or image.dtype != np.uint8 or image.size == 0:
+            raise ValueError(f"{name}: expected a nonempty uint8 image")
+        if image.ndim == 2:
+            return image
+        if image.ndim == 3 and image.shape[2] == 3:
+            return cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        raise ValueError(f"{name}: expected a grayscale or BGR image")
+
+    def detect(self, frame):
+        """Return matched image polygons in normalized frame coordinates.
+
+        Match scores describe geometric consistency, not calibrated confidence.
+        No match means unknown, not clear.
+        """
+        gray = self._gray(frame, "frame")
+        height, width = gray.shape
+        scene_points, scene_descriptors = self.orb.detectAndCompute(gray, None)
+        if scene_descriptors is None:
+            return []
+
+        detections = []
+        for name, marker_class, shape, reference_points, descriptors in self.references:
+            pairs = self.matcher.knnMatch(scene_descriptors, descriptors, k=2)
+            matches = [pair[0] for pair in pairs if len(pair) == 2 and pair[0].distance < 0.75 * pair[1].distance]
+            for _ in range(3):
+                if len(matches) < 10:
+                    break
+                source = np.float32([reference_points[match.trainIdx].pt for match in matches])
+                target = np.float32([scene_points[match.queryIdx].pt for match in matches])
+                transform, mask = cv2.findHomography(source, target, cv2.RANSAC, 4.0)
+                if transform is None or mask is None:
+                    break
+                inliers = mask.ravel().astype(bool)
+                count = int(inliers.sum())
+                ratio = count / len(matches)
+                if count < 10 or ratio < 0.25:
+                    break
+                ref_height, ref_width = shape
+                inlier_source = source[inliers]
+                if (np.ptp(inlier_source[:, 0]) < ref_width * 0.1 or
+                        np.ptp(inlier_source[:, 1]) < ref_height * 0.1):
+                    break
+                corners = np.float32([[[0, 0], [ref_width - 1, 0],
+                                       [ref_width - 1, ref_height - 1], [0, ref_height - 1]]])
+                polygon = cv2.perspectiveTransform(corners, transform)[0]
+                if not np.isfinite(polygon).all():
+                    break
+                if not cv2.isContourConvex(polygon.astype(np.float32)):
+                    break
+                area = abs(cv2.contourArea(polygon))
+                if (area < width * height * 0.005 or area > width * height * 1.05 or
+                        np.any(polygon[:, 0] < -width * 0.05) or
+                        np.any(polygon[:, 0] > width * 1.05) or
+                        np.any(polygon[:, 1] < -height * 0.05) or
+                        np.any(polygon[:, 1] > height * 1.05)):
+                    break
+                normalized = [
+                    [float(np.clip(x / width, 0, 1)), float(np.clip(y / height, 0, 1))]
+                    for x, y in polygon
+                ]
+                detections.append({
+                    "reference": name,
+                    "class": marker_class,
+                    "polygon": normalized,
+                    "inliers": count,
+                    "inlier_ratio": ratio,
+                })
+                matches = [match for match, is_inlier in zip(matches, inliers) if not is_inlier]
+        return detections
+
+
+def map_markers(detections, regions, edge_ids):
+    """Associate image markers with explicitly calibrated camera regions."""
+    if not isinstance(regions, list):
+        raise ValueError("Camera regions must be a list")
+    mapped = []
+    unmapped = []
+    states = {}
+    calibrated = []
+    for region in regions:
+        if not isinstance(region, dict) or set(region) != {"segment", "polygon"}:
+            raise ValueError("Each region must contain segment and polygon")
+        segment = region["segment"]
+        if segment not in edge_ids:
+            raise ValueError(f"Unknown segment: {segment}")
+        polygon = np.asarray(region["polygon"], dtype=np.float32)
+        if (polygon.ndim != 2 or polygon.shape[1] != 2 or len(polygon) < 3 or
+                not np.isfinite(polygon).all() or np.any(polygon < 0) or np.any(polygon > 1) or
+                abs(cv2.contourArea(polygon)) < 1e-6 or not cv2.isContourConvex(polygon)):
+            raise ValueError(f"Invalid region for segment: {segment}")
+        states[segment] = "unknown"
+        calibrated.append((segment, polygon))
+    for detection in detections:
+        if detection["class"] not in MARKER_CLASSES:
+            raise ValueError("Invalid detection class")
+        marker_polygon = np.asarray(detection["polygon"], dtype=np.float32)
+        if (marker_polygon.shape != (4, 2) or not np.isfinite(marker_polygon).all() or
+                np.any(marker_polygon < 0) or np.any(marker_polygon > 1)):
+            raise ValueError("Invalid detection polygon")
+        matching = {
+            segment for segment, polygon in calibrated
+            if all(cv2.pointPolygonTest(polygon, (float(point[0]), float(point[1])), False) >= 0
+                   for point in marker_polygon)
+        }
+        if len(matching) == 1:
+            mapped.append({**detection, "segment": matching.pop()})
+        else:
+            unmapped.append(detection)
+    for marker in mapped:
+        segment = marker["segment"]
+        if marker["class"] == "BLOCKAGE":
+            states[segment] = "blocked"
+        elif marker["class"] == "CLEAR" and states[segment] == "unknown":
+            states[segment] = "clear"
+    # FIRE does not block a segment, but it overrides a CLEAR assertion.
+    for marker in mapped:
+        if marker["class"] == "FIRE" and states[marker["segment"]] == "clear":
+            states[marker["segment"]] = "unknown"
+    return {"segments": states, "markers": mapped, "unmapped": unmapped}

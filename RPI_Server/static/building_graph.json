@@ -1,0 +1,36 @@
+{
+  "version": "gakuna-schematic-v1",
+  "exit": "floor1_exit",
+  "floor_heights": {"1": 0, "2": 2.65},
+  "points": {
+    "node_11": {"floor": 1, "x": 0.5, "y": 5.1, "sensor": true},
+    "node_12": {"floor": 1, "x": 11.5, "y": 5.1, "sensor": true},
+    "floor1_hall_mid": {"floor": 1, "x": 6, "y": 5.1},
+    "floor1_exit": {"floor": 1, "x": 6, "y": 6.72},
+    "floor1_left_stairs": {"floor": 1, "x": 0.62, "y": 1.75},
+    "floor1_mid_stairs": {"floor": 1, "x": 6, "y": 0.82},
+    "floor1_right_stairs": {"floor": 1, "x": 11.38, "y": 1.75},
+    "node_21": {"floor": 2, "x": 0.5, "y": 5.1, "sensor": true},
+    "node_22": {"floor": 2, "x": 6, "y": 5.1, "sensor": true},
+    "node_23": {"floor": 2, "x": 11.5, "y": 5.1, "sensor": true},
+    "floor2_left_stairs": {"floor": 2, "x": 0.62, "y": 1.75},
+    "floor2_mid_stairs": {"floor": 2, "x": 6, "y": 0.82},
+    "floor2_right_stairs": {"floor": 2, "x": 11.38, "y": 1.75}
+  },
+  "edges": [
+    ["node_11", "floor1_hall_mid"],
+    ["node_12", "floor1_hall_mid"],
+    ["floor1_hall_mid", "floor1_exit"],
+    ["node_21", "node_22"],
+    ["node_22", "node_23"],
+    ["node_21", "floor2_left_stairs"],
+    ["node_22", "floor2_mid_stairs"],
+    ["node_23", "floor2_right_stairs"],
+    ["floor2_left_stairs", "floor1_left_stairs"],
+    ["floor2_mid_stairs", "floor1_mid_stairs"],
+    ["floor2_right_stairs", "floor1_right_stairs"],
+    ["floor1_left_stairs", "node_11"],
+    ["floor1_mid_stairs", "floor1_hall_mid"],
+    ["floor1_right_stairs", "node_12"]
+  ]
+}
