@@ -69,6 +69,14 @@ def _point_heat(point, nodes):
     }
 
 
+def edge_length(first, second):
+    first_point, second_point = POINTS[first], POINTS[second]
+    heights = GRAPH["floor_heights"]
+    dz = heights[str(first_point["floor"])] - heights[str(second_point["floor"])]
+    return math.hypot(first_point["x"] - second_point["x"],
+                      first_point["y"] - second_point["y"], dz)
+
+
 def calculate_routes(snapshot):
     """Calculate all node routes from a timestamped snapshot; never control devices.
 
@@ -136,10 +144,7 @@ def calculate_routes(snapshot):
     for first, second in GRAPH["edges"]:
         edge_id = "|".join(sorted((first, second)))
         state = segments.get(edge_id, "unknown")
-        first_point, second_point = POINTS[first], POINTS[second]
-        dz = GRAPH["floor_heights"][str(first_point["floor"])] - GRAPH["floor_heights"][str(second_point["floor"])]
-        length = math.hypot(first_point["x"] - second_point["x"],
-                            first_point["y"] - second_point["y"], dz)
+        length = edge_length(first, second)
         first_heat, second_heat = heat[first], heat[second]
         heat_known = first_heat["score"] is not None and second_heat["score"] is not None
         edge_heat = (first_heat["score"] + second_heat["score"]) / 2 if heat_known else None

@@ -29,21 +29,23 @@ commands are separate and do not implement this plan.
    rules run only during an armed test; firmware reports its requested state,
    not verified physical outputs. Hardware testing, physical sign mapping,
    route-to-sign control and evaluation of the watchdog remain outstanding.
-6. **Thesis evaluation:** simulation-only timeline recording, SQLite storage,
-   JSON export, and recorded-result replay are implemented. Shared replay
-   fixtures for Unity parity, baseline comparisons, latency and detection
-   accuracy measurements, and actual experimental results remain outstanding.
+6. **Thesis evaluation:** simulation timeline recording, SQLite storage, JSON
+   export, and replay are implemented. The offline simulation benchmark compares
+   deterministic routing with two baselines. Held-out experiments, shared Unity
+   replay fixtures, latency and detection accuracy measurements remain outstanding.
 
 Do not treat later batches as implemented until their acceptance tests and
 hardware checks have been completed.
 
 ## Continuation handoff
 
-- **Next without camera pictures:** manually exercise recording, replay, JSON
-  export, restart persistence and incomplete recordings using the README steps.
-  Then define repeatable evaluation scenarios and compare the deterministic
-  router with documented static-sign and shortest-path baselines. Preserve
-  snapshots, graph/algorithm versions, assumptions and results for each run.
+- **Next without camera pictures:** design held-out experiments for thesis
+  reporting. The project owner confirmed dashboard recording and replay.
+  An offline check using the Flask recording endpoints and a temporary SQLite
+  database verified that completed and interrupted recordings survive a fresh
+  app process. Both retained their ordered frames, snapshots, results and graph
+  metadata in the replay payload and JSON download. The interrupted recording
+  stayed incomplete. The initial offline comparison results are below.
 - **When reference pictures are available:** collect labeled photos across
   distances, angles, lighting and occlusion; evaluate the matcher, calibrate
   each camera's segment coverage, and only then plan live camera integration.
@@ -280,6 +282,61 @@ not a validated real-emergency instruction. Hardware, timing, power and output
 failure behavior remain unverified.
 
 ## Evaluation and thesis reporting
+
+### Offline simulation benchmark
+
+Run from the repository root:
+
+```powershell
+python RPI_Server/simulation_evaluation.py | Set-Content -Encoding utf8 simulation-evaluation-rerun.json
+python -m unittest discover -s RPI_Server/tests -p test_simulation_evaluation.py -q
+```
+
+The JSON records the graph, policy and format versions, routing parameters,
+synthetic truth, observed snapshots, full hazard-router outputs, and all
+per-policy results. Six fixed scenarios cover nominal conditions, heat on
+the left side of both floors, a reported stair block, an unobserved stair
+block, a stale thermal reading and a blocked shared exit. The fixtures use
+fixed timestamps and require no random seed. Each policy starts independently
+from each of the five sensor nodes for each snapshot.
+
+- **Static signage** follows hypothetical fixed paths. Ground-floor starts
+  head to the central hall and exit. Upstairs starts use their nearest
+  staircase and then the central exit. These paths ignore all snapshot updates
+  and do not represent installed signs or calibrated orientations.
+- **Shortest path** minimizes the sum of schematic 3D edge lengths, rounded
+  half up per edge to integer millionths. It excludes reported blocked
+  segments, permits unknown segments, ignores heat, and breaks ties by the
+  lexicographic point sequence. It uses the shared search with neutral
+  temperatures and uniform certainty on available edges.
+- **Hazard-aware routing** uses the original snapshot and the versioned
+  deterministic policy documented above.
+
+The report gives completion against synthetic blockage truth, repeated-point
+loops, selected blocked edges, planned length and traversable prefix length.
+The prefix stops at the first true block. The heat proxy sums estimated edge
+heat times schematic length over that prefix. Its covered length shows how
+much of the prefix contributed, and its value is null when no length had a
+heat estimate. Partial estimates can contribute. The proxy is based on the
+same estimated field for all three policies and has no physical dose units.
+
+These are simulation fixtures for exercising policy differences. They model no
+occupant movement, exposure time, or response latency. The runner operates
+offline and has no dashboard, SQLite recording, or device-control dependency.
+
+The [reference simulation run](../simulation-evaluation.json) was reproduced
+byte for byte on the same runtime. All 50 server regression tests passed,
+including the five benchmark tests. The table counts starts reaching the exit
+out of five per case.
+
+| Scenario | Hazard-aware | Static signage | Shortest path |
+| --- | ---: | ---: | ---: |
+| Clear | 5 | 5 | 5 |
+| Hot left | 5 | 5 | 5 |
+| Reported stair block | 5 | 4 | 5 |
+| Unobserved stair block | 5 | 4 | 3 |
+| Stale thermal | 5 | 5 | 5 |
+| Blocked exit | 0 | 0 | 0 |
 
 Train PPO only if time permits; otherwise report the controller honestly as a
 deterministic baseline and do not imply the results came from a trained model.
