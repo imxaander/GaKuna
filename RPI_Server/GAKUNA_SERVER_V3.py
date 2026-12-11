@@ -25,8 +25,9 @@ import cv2
 import numpy as np
 from flask import Flask, render_template_string, jsonify, request, Response
 from flask_socketio import SocketIO, emit
-from printed_markers import load_recognizer
-from routing import GRAPH as BUILDING_GRAPH, MAX_AGE_SECONDS, calculate_routes
+import scenario_recording
+from printed_markers import load_recognizer, map_camera_observations
+from routing import EDGE_IDS, GRAPH as BUILDING_GRAPH, MAX_AGE_SECONDS, calculate_routes
 
 app = Flask(__name__)
 MARKER_RECOGNIZER = None
@@ -116,6 +117,7 @@ DATABASE_PATH = os.environ.get(
         os.path.join(os.path.dirname(os.path.abspath(__file__)), "gakuna_nodes.db"),
     ),
 )
+scenario_recording.initialize(DATABASE_PATH)
 
 def load_node_configs():
     with closing(sqlite3.connect(DATABASE_PATH)) as database:
@@ -408,6 +410,7 @@ class NodeState:
         self.thermal_max      = None
         self.thermal_img      = None    # rendered thermal JPeg bytes
         self.thermal_last     = None
+        self.thermal_frame_last_epoch = None
         self.route_thermal    = None
         self.route_thermal_last_epoch = None
         self.current_sign     = "OFF"
@@ -436,6 +439,10 @@ class NodeState:
             "ip":               self.ip,
             "port":             self.port,
             "temperature":      self.temperature,
+            "temperature_age_seconds": (
+                max(0, time.time() - self.temperature_last_epoch)
+                if self.temperature_last_epoch is not None else None
+            ),
             "humidity":         self.humidity,
             "firmware_version": self.firmware_version,
             "seismic":          self.seismic,
@@ -444,6 +451,10 @@ class NodeState:
             "thermal_min":      self.thermal_min,
             "thermal_max":      self.thermal_max,
             "thermal_last":     self.thermal_last,
+            "thermal_frame_age_seconds": (
+                max(0, time.time() - self.thermal_frame_last_epoch)
+                if self.thermal_frame_last_epoch is not None else None
+            ),
             "has_thermal":      self.thermal_img is not None,
             "current_sign":     self.current_sign,
             "override":         self.override,
@@ -1104,6 +1115,7 @@ def handle_esp32_connection(conn, addr):
                             node.connected = True
                             node.temperature_last_epoch = None
                             node.route_thermal_last_epoch = None
+                            node.thermal_frame_last_epoch = None
                             node.last_seen_epoch = time.time()
                         registered = True
                         print(f"[+] {node.name} connected from {client_ip}")
@@ -1148,6 +1160,7 @@ def handle_esp32_connection(conn, addr):
                             node.thermal_min  = round(thermal_min, 1)
                             node.thermal_max  = round(thermal_max, 1)
                             node.thermal_last = time.strftime("%H:%M:%S")
+                            node.thermal_frame_last_epoch = time.time()
                             if "thermal" not in sensor_data:
                                 node.route_thermal = valid_sensor_reading(
                                     thermal_max, minimum=-40, maximum=300
@@ -1271,13 +1284,90 @@ def api_nodes():
 @app.route('/api/prototype/simulated-routes', methods=['POST'])
 def api_simulated_routes():
     snapshot = request.get_json(silent=True)
-    if not isinstance(snapshot, dict) or snapshot.get("source") != "simulated":
-        return jsonify({"error": "Expected a simulated snapshot"}), 400
     try:
-        result = calculate_routes(snapshot)
+        return jsonify(calculate_simulated_snapshot(snapshot))
     except ValueError as error:
         return jsonify({"error": str(error)}), 400
-    return jsonify(result)
+
+
+def calculate_simulated_snapshot(snapshot):
+    if not isinstance(snapshot, dict) or snapshot.get("source") != "simulated":
+        raise ValueError("Expected a simulated snapshot")
+    camera_result = None
+    if "camera_observations" in snapshot:
+        if snapshot.get("segments") != {}:
+            raise ValueError("Camera simulation cannot be combined with manual segment states")
+        camera_result = map_camera_observations(
+            snapshot["camera_observations"], EDGE_IDS, snapshot.get("timestamp"), MAX_AGE_SECONDS
+        )
+        snapshot = {key: value for key, value in snapshot.items() if key != "camera_observations"}
+        snapshot["segments"] = camera_result["segments"]
+    result = calculate_routes(snapshot)
+    if camera_result is not None:
+        result["camera_simulation"] = camera_result
+    return result
+
+
+@app.route('/api/prototype/recordings', methods=['GET', 'POST'])
+def api_recordings():
+    if request.method == 'GET':
+        return jsonify(scenario_recording.list_recordings(DATABASE_PATH))
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or set(data) != {"name", "snapshot"}:
+        return jsonify({"error": "Expected name and simulated snapshot"}), 400
+    try:
+        result = calculate_simulated_snapshot(data["snapshot"])
+        recording_id = scenario_recording.create(
+            DATABASE_PATH, data["name"], data["snapshot"], result, BUILDING_GRAPH
+        )
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+    return jsonify({"id": recording_id}), 201
+
+
+@app.route('/api/prototype/recordings/<int:recording_id>', methods=['GET'])
+def api_recording(recording_id):
+    try:
+        result = scenario_recording.read(DATABASE_PATH, recording_id)
+    except LookupError as error:
+        return jsonify({"error": str(error)}), 404
+    response = jsonify(result)
+    response.headers["Cache-Control"] = "no-store"
+    if request.args.get("download") == "1":
+        response.headers["Content-Disposition"] = f'attachment; filename="gakuna-recording-{recording_id}.json"'
+    return response
+
+
+@app.route('/api/prototype/recordings/<int:recording_id>/frames', methods=['POST'])
+def api_recording_frame(recording_id):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or set(data) != {"sequence", "elapsed_ms", "snapshot"}:
+        return jsonify({"error": "Expected sequence, elapsed_ms and simulated snapshot"}), 400
+    try:
+        result = calculate_simulated_snapshot(data["snapshot"])
+        scenario_recording.append(
+            DATABASE_PATH, recording_id, data["sequence"], data["elapsed_ms"],
+            data["snapshot"], result, BUILDING_GRAPH
+        )
+    except LookupError as error:
+        return jsonify({"error": str(error)}), 404
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+    return jsonify({"sequence": data["sequence"]}), 201
+
+
+@app.route('/api/prototype/recordings/<int:recording_id>/finish', methods=['POST'])
+def api_recording_finish(recording_id):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or set(data) != {"duration_ms"}:
+        return jsonify({"error": "Expected duration_ms"}), 400
+    try:
+        scenario_recording.finish(DATABASE_PATH, recording_id, data["duration_ms"])
+    except LookupError as error:
+        return jsonify({"error": str(error)}), 404
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+    return jsonify({"status": "finished"})
 
 @app.route('/api/prototype/live-routes')
 def api_live_routes():
@@ -1714,7 +1804,6 @@ HTML_TEMPLATE = """
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>GaKuna Control</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="/static/socketio.min.js"></script>
 <script src="/static/prototype-simulation.js"></script>
 <style>
@@ -1998,8 +2087,6 @@ HTML_TEMPLATE = """
   .legend-bar { flex: 1; height: 8px; border-radius: 4px;
                 background: linear-gradient(90deg, #000004, #420a68, #932667, #dd513a, #fca50a, #fcffa4); }
 
-  .prototype-notice { padding: 13px 16px; margin-bottom: 18px; border: 1px solid rgba(210,153,34,0.35);
-                      border-radius: 10px; background: rgba(210,153,34,0.08); color: var(--warn); line-height: 1.5; }
   .overview-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
   .overview-stat, .map-card, .selected-node-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
   .overview-stat { padding: 16px; min-width: 0; }
@@ -2034,6 +2121,12 @@ HTML_TEMPLATE = """
   }
   .simulation-segments { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin-top: 8px; }
   .simulation-segment { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .simulation-camera { display: grid; gap: 4px; min-width: 0; }
+  .simulation-camera label { display: grid; gap: 3px; color: var(--muted); font-size: 12px; }
+  .simulation-camera select { max-width: 100%; }
+  .recording-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+  .recording-controls input, .recording-controls select { max-width: 220px; }
+  .recording-snapshot { max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
   .building-model-viewport { position: relative; overflow: hidden; border: 1px solid var(--border);
                              border-radius: 10px; background: #0c121a; }
   #building-model-canvas { display: block; width: 100%; height: 520px; touch-action: none; cursor: grab; }
@@ -2171,6 +2264,7 @@ HTML_TEMPLATE = """
     .layout-toggle { flex-direction: column; align-items: flex-start; }
   }
 </style>
+<link rel="stylesheet" href="/static/dashboard-design.css">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
@@ -2195,69 +2289,44 @@ HTML_TEMPLATE = """
 
   <header>
     <div class="logo">
-      <div class="logo-icon"><svg class="icon"><use href="#i-shield"/></svg></div>
       <div class="logo-text">
-        <h1>GAKUNA</h1>
-        <p>Dynamic Evacuation Control System</p>
+        <h1>GaKuna</h1>
       </div>
     </div>
     <div class="status-bar">
       <div class="status-dot"></div>
-      <span id="server-status">SYSTEM ONLINE</span>
+      <span id="server-status" role="status">Connecting to server</span>
+      <time id="dashboard-clock"></time>
+      <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">Light theme</button>
     </div>
+    <button type="button" class="mobile-menu" id="mobile-menu" aria-expanded="false" aria-controls="primary-navigation">Menu</button>
   </header>
 
-  <div class="tabs">
-    <button class="tab-btn active" onclick="switchTab('overview', this)"><svg class="icon"><use href="#i-shield"/></svg>Overview</button>
-    <button class="tab-btn"        onclick="switchTab('nodes',   this)"><svg class="icon"><use href="#i-cpu"/></svg>Nodes</button>
-    <button class="tab-btn"        onclick="switchTab('cameras', this)"><svg class="icon"><use href="#i-camera"/></svg>Cameras</button>
-    <button class="tab-btn"        onclick="switchTab('thermal', this)"><svg class="icon"><use href="#i-flame"/></svg>Thermal</button>
-    <button class="tab-btn"        onclick="switchTab('devices', this)"><svg class="icon"><use href="#i-list"/></svg>Devices</button>
-    <button class="tab-btn"        onclick="switchTab('settings', this)">Settings</button>
-  </div>
+  <nav class="tabs" id="primary-navigation" aria-label="Primary navigation">
+    <button class="tab-btn active" onclick="switchTab('overview', this)"><svg class="icon"><use href="#i-shield"/></svg>Emergency Mode</button>
+    <button class="tab-btn" onclick="switchTab('nodes', this)"><svg class="icon"><use href="#i-cpu"/></svg>Node Information</button>
+    <button class="tab-btn" onclick="switchTab('cameras', this)"><svg class="icon"><use href="#i-camera"/></svg>ESP32 Cameras</button>
+    <button class="tab-btn" onclick="switchTab('thermal', this)"><svg class="icon"><use href="#i-flame"/></svg>Thermal Cameras</button>
+    <button class="tab-btn" onclick="switchTab('settings', this)"><svg class="icon"><use href="#i-list"/></svg>Settings &amp; Configuration</button>
+  </nav>
 
   <!-- TAB: EVACUATION OVERVIEW -->
   <div class="tab-panel active" id="tab-overview">
-    <div class="prototype-notice">
-      <strong>Prototype guidance:</strong> supervised-test automatic signs are based on existing temperature/blockage rules.
-      They do not calculate or validate an evacuation route. Follow approved site procedures.
-    </div>
-    <div class="overview-summary" aria-live="polite">
-      <section class="overview-stat">
-        <div class="overview-stat-label">Hottest live thermal area</div>
-        <div class="overview-stat-value" id="summary-hotspot-value">No live thermal data</div>
-        <div class="overview-stat-detail" id="summary-hotspot-detail">MLX90640 hotspot · thresholds not configured</div>
-      </section>
-      <section class="overview-stat">
-        <div class="overview-stat-label">Node connectivity</div>
-        <div class="overview-stat-value" id="summary-health-value">Checking nodes…</div>
-        <div class="overview-stat-detail" id="summary-health-detail">Stale readings are not treated as live.</div>
-      </section>
-      <section class="overview-stat">
-        <div class="overview-stat-label">Reported blocked areas</div>
-        <div class="overview-stat-value" id="summary-blocked-value">--</div>
-        <div class="overview-stat-detail" id="summary-blocked-detail">From configured node/camera sensors.</div>
-      </section>
-    </div>
-
-    <div id="overview-container" class="layout-a">
+    <div id="overview-container" class="layout-b">
       <section class="map-card">
         <div class="map-header">
           <div>
+            <p class="eyebrow">BUILDING MONITORING</p>
             <h2>Interactive 3D building model</h2>
             <p class="selected-node-subtitle">Select a node in the model or list to inspect its live details.</p>
           </div>
-          <div style="display: flex; align-items: center; gap: 20px;">
-            <div class="layout-toggle">
-              <span>Layout:</span>
-              <button type="button" class="layout-toggle-btn active" data-layout="a" onclick="setOverviewLayout('a', this)">Classic</button>
-              <button type="button" class="layout-toggle-btn" data-layout="b" onclick="setOverviewLayout('b', this)">Compact</button>
-            </div>
-            <div class="model-level-switcher" role="group" aria-label="Visible building floors">
-              <button type="button" class="model-level-btn active" aria-pressed="true" onclick="setBuildingLevel('both', this)">Both floors</button>
-              <button type="button" class="model-level-btn" aria-pressed="false" onclick="setBuildingLevel('1', this)">Floor 1</button>
-              <button type="button" class="model-level-btn" aria-pressed="false" onclick="setBuildingLevel('2', this)">Floor 2</button>
-            </div>
+          <button type="button" class="model-tool-btn" id="immersive-toggle" aria-pressed="false">Full screen</button>
+        </div>
+        <div class="map-header">
+          <div class="model-level-switcher" role="group" aria-label="Visible building floors">
+            <button type="button" class="model-level-btn active" aria-pressed="true" onclick="setBuildingLevel('both', this)">Both floors</button>
+            <button type="button" class="model-level-btn" aria-pressed="false" onclick="setBuildingLevel('1', this)">Floor 1</button>
+            <button type="button" class="model-level-btn" aria-pressed="false" onclick="setBuildingLevel('2', this)">Floor 2</button>
           </div>
         </div>
         <div class="model-tools">
@@ -2304,8 +2373,44 @@ HTML_TEMPLATE = """
               {% endfor %}
             </div>
             <p>Blank temperature = unknown. Choose each segment's assumed state.</p>
+            <label><input id="simulation-cameras-enabled" type="checkbox"> Use simulated camera observations instead of manual segment states</label>
+            <details>
+              <summary>Synthetic camera observations</summary>
+              <p>Each row represents one imagined camera covering one chosen segment. It is not a real camera mapping or image recognition. A stale or missing observation is unknown.</p>
+              <div class="simulation-segments">
+                {% for camera_number in range(1, 6) %}
+                <div class="simulation-camera" data-sim-camera="{{ camera_number }}">
+                  <strong>Simulated camera {{ camera_number }}</strong>
+                  <label>Coverage
+                    <select data-sim-camera-segment>
+                      <option value="">No coverage</option>
+                      {% for edge in building_graph.edges %}
+                      <option value="{{ edge | sort | join('|') }}">{{ edge[0] | replace('_', ' ') }} ↔ {{ edge[1] | replace('_', ' ') }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>Observation
+                    <select data-sim-camera-observation>
+                      <option value="unknown">Unknown / no match</option>
+                      <option value="CLEAR">CLEAR test image</option>
+                      <option value="BLOCKAGE">BLOCKAGE test image</option>
+                      <option value="FIRE">FIRE test image</option>
+                      <option value="FIRE,BLOCKAGE">FIRE + BLOCKAGE test images</option>
+                      <option value="CLEAR,FIRE">CLEAR + FIRE test images</option>
+                      <option value="CLEAR,BLOCKAGE">CLEAR + BLOCKAGE test images</option>
+                      <option value="stale">Stale BLOCKAGE image</option>
+                    </select>
+                  </label>
+                </div>
+                {% endfor %}
+              </div>
+              <p>BLOCKAGE wins; CLEAR requires all cameras covering the segment to report CLEAR. FIRE or stale input prevents CLEAR.</p>
+              <p>3D markers show an approximate segment position, not an object's measured location.</p>
+              <p id="camera-simulation-summary" role="status" aria-live="polite">Synthetic camera observations inactive.</p>
+            </details>
             <details>
               <summary>Simulated segment states</summary>
+              <p>Ignored while simulated camera observations are enabled.</p>
               <div class="simulation-segments">
                 {% for edge in building_graph.edges %}
                 {% set edge_id = (edge | sort | join('|')) %}
@@ -2321,6 +2426,27 @@ HTML_TEMPLATE = """
             </details>
           </fieldset>
           <p id="simulation-status" role="status" aria-live="polite">Simulation disabled.</p>
+          <details>
+            <summary>Scenario recording and replay</summary>
+            <p>Records simulated inputs and calculated results only. Replay displays saved results; it never sends device commands.</p>
+            <div class="recording-controls">
+              <label>Recording name <input id="recording-name" type="text" maxlength="100" placeholder="Experiment name"></label>
+              <button type="button" class="btn btn-clear btn-sm" id="recording-start">Start recording</button>
+              <button type="button" class="btn btn-clear btn-sm" id="recording-stop" disabled>Stop recording</button>
+            </div>
+            <div class="recording-controls">
+              <label>Saved recording <select id="recording-list"><option value="">Select a recording</option></select></label>
+              <button type="button" class="btn btn-clear btn-sm" id="recording-refresh">Refresh list</button>
+              <button type="button" class="btn btn-clear btn-sm" id="recording-replay">Replay</button>
+              <button type="button" class="btn btn-clear btn-sm" id="recording-exit" disabled>Exit replay</button>
+              <a id="recording-export" hidden>Export JSON</a>
+            </div>
+            <p id="recording-status" role="status" aria-live="polite">No recording active.</p>
+            <details id="replay-snapshot" hidden>
+              <summary>Recorded input for this frame</summary>
+              <pre class="recording-snapshot" id="replay-snapshot-content"></pre>
+            </details>
+          </details>
         </details>
         <div class="building-model-viewport">
           <canvas id="building-model-canvas" aria-label="Interactive isometric 3D schematic of both building floors">
@@ -2377,7 +2503,31 @@ HTML_TEMPLATE = """
           </div>
         </details>
       </section>
+      <div class="monitoring-sidebar">
+      <section class="overview-summary" aria-label="Monitoring summary" aria-live="polite">
+        <div class="overview-stat">
+          <div class="overview-stat-label">Hottest live thermal area</div>
+          <div class="overview-stat-value" id="summary-hotspot-value">No live thermal data</div>
+          <div class="overview-stat-detail" id="summary-hotspot-detail">MLX90640 hotspot · thresholds not configured</div>
+        </div>
+        <div class="overview-stat">
+          <div class="overview-stat-label">Node connectivity</div>
+          <div class="overview-stat-value" id="summary-health-value">Checking nodes…</div>
+          <div class="overview-stat-detail" id="summary-health-detail">Stale readings are not treated as live.</div>
+        </div>
+        <div class="overview-stat">
+          <div class="overview-stat-label">Reported blocked areas</div>
+          <div class="overview-stat-value" id="summary-blocked-value">--</div>
+          <div class="overview-stat-detail" id="summary-blocked-detail">From configured node/camera sensors.</div>
+        </div>
+      </section>
+      <section class="priority-panel" aria-label="Priority monitoring alerts">
+        <p class="eyebrow">PRIORITY QUEUE</p>
+        <h2>Monitoring alerts</h2>
+        <div id="priority-alerts" aria-live="polite">Waiting for node data.</div>
+      </section>
       <section class="selected-node-card" aria-live="polite">
+        <p class="eyebrow">SELECTED NODE</p>
         <div class="selected-node-heading">
           <div>
             <h2 id="selected-node-name">Node 11 - Floor 1 left end</h2>
@@ -2407,16 +2557,8 @@ HTML_TEMPLATE = """
           <img id="selected-camera-feed" alt="Selected node ESP32-CAM view" style="display:none">
           <div class="overview-media-placeholder" id="selected-media-placeholder">Waiting for thermal data…</div>
         </div>
-        <div class="overview-controls">
-          <label for="selected-audio-track">Audio command</label>
-          <select id="selected-audio-track">
-            {% for track, label in sound_tracks.items() %}
-            <option value="{{ track }}">{{ label }}</option>
-            {% endfor %}
-          </select>
-          <button type="button" class="btn btn-clear btn-sm" onclick="playSelectedSound()">Play on selected node</button>
-        </div>
       </section>
+      </div>
 
       <div class="overview-other-nodes">
         <div class="overview-other-nodes-title">Other nodes</div>
@@ -2429,8 +2571,12 @@ HTML_TEMPLATE = """
 
   <!-- TAB: NODES -->
   <div class="tab-panel" id="tab-nodes">
-    <div class="broadcast-bar">
-      <span class="broadcast-label">Broadcast All</span>
+    <div class="screen-heading"><p class="eyebrow">FLEET MONITORING</p><h2>Node Information</h2><p>Inspect node readings and connection status. Device commands are for supervised testing only and may operate physical outputs.</p></div>
+    <label class="node-search">Search nodes <input id="node-search" type="search" placeholder="Search node ID, name, or location"></label>
+    <details class="broadcast-bar">
+      <summary>Supervised test broadcast controls</summary>
+      <p>Commands can operate connected physical outputs when supervised testing is armed. Reported commands are not physical feedback.</p>
+      <span class="broadcast-label">Supervised test · Broadcast all</span>
       <div class="btn-group">
         <button class="btn btn-left"  onclick="broadcastAll('LEFT')"><svg class="icon"><use href="#i-arrow-left"/></svg>Left</button>
         <button class="btn btn-right" onclick="broadcastAll('RIGHT')">Right<svg class="icon"><use href="#i-arrow-right"/></svg></button>
@@ -2438,11 +2584,11 @@ HTML_TEMPLATE = """
         <button class="btn btn-off"   onclick="broadcastAll('OFF')"><svg class="icon"><use href="#i-power"/></svg>Off</button>
         <button class="btn btn-clear" onclick="clearAllOverrides()"><svg class="icon"><use href="#i-rotate"/></svg>Auto All</button>
       </div>
-    </div>
+    </details>
 
     <div class="nodes-grid" id="nodes-grid">
       {% for node in nodes %}
-      <div class="node-card" id="card-{{ node.id }}">
+      <div class="node-card" id="card-{{ node.id }}" data-node-search="{{ node.id }} {{ node.name }}">
         <div class="node-header">
           <div>
             <div class="node-name">{{ node.name }}</div>
@@ -2472,10 +2618,17 @@ HTML_TEMPLATE = """
             <div class="sensor-unit">% Humidity</div>
           </div>
           <div class="sensor-item">
+            <div class="sensor-value" id="thermal-{{ node.id }}">--</div>
+            <div class="sensor-unit">°C Thermal surface max</div>
+          </div>
+          <div class="sensor-item">
             <div class="sensor-value normal" id="blocked-{{ node.id }}">--</div>
             <div class="sensor-unit">Blocked</div>
           </div>
         </div>
+        <details class="node-test-controls">
+        <summary>Supervised test controls</summary>
+        <p>Commands can operate physical outputs when armed; reported commands do not verify those outputs.</p>
         <div class="node-controls">
           <button class="btn btn-clear btn-sm" id="test-btn-{{ node.id }}" onclick="toggleSupervisedTest('{{ node.id }}')">Enable supervised test</button>
           <span class="last-seen" id="test-status-{{ node.id }}">TEST DISABLED</span>
@@ -2494,6 +2647,7 @@ HTML_TEMPLATE = """
           <button class="btn btn-clear btn-sm" onclick="playSound('{{ node.id }}', {{ track }})">{{ label }}</button>
           {% endfor %}
         </div>
+        </details>
       </div>
       {% endfor %}
     </div>
@@ -2509,26 +2663,34 @@ HTML_TEMPLATE = """
 
   <!-- TAB: CAMERAS -->
   <div class="tab-panel" id="tab-cameras">
+    <div class="screen-heading"><p class="eyebrow">VISUAL MONITORING</p><h2>ESP32 Cameras</h2><p>Printed-image matches are experimental test results, not real fire detection or verified emergency events.</p></div>
     <div class="cameras-grid" id="cameras-grid">
       <!-- Populated by JS -->
     </div>
-    <div id="no-cameras" style="display:none; padding:48px; text-align:center; color:var(--muted); font-family:'Share Tech Mono',monospace;">
+    <div id="no-cameras" style="display:none; padding:48px; text-align:center; color:var(--muted);">
       No cameras registered yet
     </div>
   </div>
 
   <!-- TAB: THERMAL -->
   <div class="tab-panel" id="tab-thermal">
+    <div class="screen-heading"><p class="eyebrow">THERMAL SURFACE MONITORING</p><h2>Thermal Cameras</h2><p>Surface measurements are distinct from ambient air temperature.</p></div>
     <div class="thermal-grid" id="thermal-grid">
       <!-- Populated by JS -->
     </div>
-    <div id="no-thermal" style="display:none; padding:48px; text-align:center; color:var(--muted); font-family:'JetBrains Mono',monospace;">
+    <div id="no-thermal" style="display:none; padding:48px; text-align:center; color:var(--muted);">
       No nodes with a thermal sensor configured
     </div>
   </div>
 
-  <!-- TAB: DEVICES -->
-  <div class="tab-panel" id="tab-devices">
+  <!-- TAB: SETTINGS -->
+  <div class="tab-panel" id="tab-settings">
+    <div class="settings-intro">
+      <p class="eyebrow">LOCAL PROTOTYPE CONFIGURATION</p>
+      <h2>Settings &amp; Configuration</h2>
+      <p>Register nodes and cameras. Settings are saved locally on this Raspberry Pi. Discovery does not verify physical outputs.</p>
+    </div>
+    <section class="discovery-section" aria-label="Device discovery">
     <div class="devices-header">
       <div>
         <div class="devices-title" style="display:inline-flex;align-items:center;gap:8px;"><svg class="icon"><use href="#i-list"/></svg>Devices on Hotspot</div>
@@ -2551,14 +2713,7 @@ HTML_TEMPLATE = """
         <div class="empty-devices">Scanning for devices...</div>
       </div>
     </div>
-  </div>
-
-  <!-- TAB: SETTINGS -->
-  <div class="tab-panel" id="tab-settings">
-    <div class="settings-intro">
-      <h2>System Settings</h2>
-      <p>Register nodes and cameras. Settings are saved locally on this Raspberry Pi.</p>
-    </div>
+    </section>
     <div class="settings-grid">
       <section class="settings-card">
         <h3>Add a node</h3>
@@ -2613,7 +2768,7 @@ HTML_TEMPLATE = """
         <h3>Site temperature alerts</h3>
         <p class="threshold-help">
           Set thresholds approved for this site. These classify displayed readings only; they do not choose an evacuation route
-          or change the prototype automatic sign rules. Leave a pair blank until validated.
+          or change the prototype automatic sign rules. They do not trigger alarms or automatic emergency activation. Leave a pair blank until validated.
         </p>
         <form id="threshold-form" class="settings-form">
           <div class="threshold-grid">
@@ -2641,6 +2796,7 @@ HTML_TEMPLATE = """
     </div>
   </div>
 
+  <footer class="dashboard-footer">GaKuna research prototype · Local monitoring only · No automatic emergency activation or verified physical outputs</footer>
 </div>
 
 <script>
@@ -2699,8 +2855,47 @@ HTML_TEMPLATE = """
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     document.getElementById('tab-' + name).classList.add('active');
     btn.classList.add('active');
+    document.getElementById('primary-navigation').classList.remove('open');
+    document.getElementById('mobile-menu').setAttribute('aria-expanded', 'false');
+    if (name !== 'overview') setImmersive(false);
     if (name === 'overview') window.requestAnimationFrame(renderBuildingModel);
   }
+
+  function setImmersive(enabled) {
+    document.body.classList.toggle('immersive', enabled);
+    const button = document.getElementById('immersive-toggle');
+    button.textContent = enabled ? 'Exit full screen' : 'Full screen';
+    button.setAttribute('aria-pressed', String(enabled));
+    window.requestAnimationFrame(renderBuildingModel);
+  }
+  document.getElementById('immersive-toggle').addEventListener('click', () =>
+    setImmersive(!document.body.classList.contains('immersive')));
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && document.body.classList.contains('immersive')) setImmersive(false);
+  });
+  document.getElementById('mobile-menu').addEventListener('click', event => {
+    const open = document.getElementById('primary-navigation').classList.toggle('open');
+    event.currentTarget.setAttribute('aria-expanded', String(open));
+  });
+  document.getElementById('theme-toggle').addEventListener('click', event => {
+    const light = document.body.classList.toggle('theme-light');
+    event.currentTarget.textContent = light ? 'Dark theme' : 'Light theme';
+    event.currentTarget.setAttribute('aria-pressed', String(light));
+  });
+  document.getElementById('node-search').addEventListener('input', event => {
+    const query = event.currentTarget.value.trim().toLowerCase();
+    document.querySelectorAll('[data-node-search]').forEach(card => {
+      card.hidden = !card.dataset.nodeSearch.toLowerCase().includes(query);
+    });
+  });
+  function updateDashboardClock() {
+    const clock = document.getElementById('dashboard-clock');
+    const now = new Date();
+    clock.dateTime = now.toISOString();
+    clock.textContent = now.toLocaleTimeString();
+  }
+  updateDashboardClock();
+  window.setInterval(updateDashboardClock, 1000);
 
   function selectFloor(floor, button) {
     document.querySelectorAll('.floor-switch').forEach(item => item.classList.remove('active'));
@@ -2951,7 +3146,7 @@ HTML_TEMPLATE = """
     const center = projectBuildingPoint(point.x, point.y, point.z, point.layout);
     const text = `${direction} · STAIRS`;
     context.save();
-    context.font = '700 9px Inter, sans-serif';
+    context.font = '700 9px "Rethink Sans", sans-serif';
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     const width = context.measureText(text).width + 12;
@@ -2976,7 +3171,7 @@ HTML_TEMPLATE = """
     if (prototypeSimulation.enabled() || liveRouteControl.checked) {
       const simulation = prototypeSimulation.enabled();
       const result = simulation ? prototypeSimulation.result() : prototypeLive.result();
-      const source = simulation ? 'SIMULATION' : 'LIVE TEMPERATURE';
+      const source = simulation ? (prototypeSimulation.replaying() ? 'RECORDED REPLAY' : 'SIMULATION') : 'LIVE TEMPERATURE';
       if (!result) {
         status.textContent = `${source} · ${simulation ? prototypeSimulation.message() : prototypeLive.message()}`;
         return;
@@ -3074,10 +3269,11 @@ HTML_TEMPLATE = """
       const start = { ...first, z: buildingFloorBase(first.floor) + 0.18 };
       const end = { ...second, z: buildingFloorBase(second.floor) + 0.18 };
       const line = drawBuildingRouteSegment(context, start, end, layout, '#f85149', true);
+      if (result.camera_simulation) return;
       const x = (line.first.x + line.last.x) / 2;
       const y = (line.first.y + line.last.y) / 2;
       context.save();
-      context.font = '700 10px Inter, sans-serif';
+      context.font = '700 10px "Rethink Sans", sans-serif';
       context.textAlign = 'center';
       context.fillStyle = '#ffb2ac';
       context.shadowColor = '#080c10';
@@ -3102,6 +3298,7 @@ HTML_TEMPLATE = """
       node: { top: '#4c8dff', x: '#274b87', y: '#3669b0', stroke: '#a5c5ff' },
       stale: { top: '#d29922', x: '#785315', y: '#9a6c1b', stroke: '#f0c45b' },
       blocked: { top: '#f85149', x: '#852c2a', y: '#b33b37', stroke: '#ff9b94' },
+      'test-fire': { top: '#ffa657', x: '#9a4f20', y: '#c76b2c', stroke: '#ffd0a1' },
       offline: { top: '#7b8795', x: '#434d58', y: '#5d6876', stroke: '#a3adba' }
     };
     return palettes[kind];
@@ -3109,6 +3306,37 @@ HTML_TEMPLATE = """
 
   function addBuildingPrism(boxes, x1, x2, y1, y2, z1, z2, kind) {
     boxes.push({ x1, x2, y1, y2, z1, z2, kind, colors: buildingPalette(kind) });
+  }
+
+  function addSimulatedCameraMarkers(boxes, labels, floors) {
+    const result = prototypeSimulation.enabled() && prototypeSimulation.result();
+    if (!result || !result.camera_simulation) return;
+    const fireSegments = new Set(result.camera_simulation.markers
+      .filter(marker => marker.class === 'FIRE').map(marker => marker.segment));
+    BUILDING_ROUTE_EDGES.forEach(edge => {
+      const edgeId = [edge.from, edge.to].sort().join('|');
+      const blocked = result.edges[edgeId].state === 'blocked';
+      const fire = fireSegments.has(edgeId);
+      if (!blocked && !fire) return;
+      const first = BUILDING_ROUTE_POINTS[edge.from];
+      const second = BUILDING_ROUTE_POINTS[edge.to];
+      const positions = first.floor === second.floor
+        ? [{ floor: first.floor, x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 }]
+        : [first, second];
+      positions.filter(point => floors.includes(point.floor)).forEach(point => {
+        const base = buildingFloorBase(point.floor);
+        const kind = blocked ? 'blocked' : 'test-fire';
+        addBuildingPrism(boxes, point.x - 0.17, point.x + 0.17,
+          point.y - 0.17, point.y + 0.17, base + 0.1, base + 0.5, kind);
+        boxes[boxes.length - 1].floor = point.floor;
+        labels.push({
+          text: blocked && fire ? 'SIM BLOCKAGE + FIRE IMAGE' :
+            blocked ? 'SIM BLOCKAGE' : 'SIM FIRE IMAGE',
+          x: point.x, y: point.y, z: base + 0.68,
+          color: blocked ? '#ffb2ac' : '#ffd0a1'
+        });
+      });
+    });
   }
 
   function addBuildingArea(boxes, labels, x1, x2, y1, y2, base, kind, label, stairAxis) {
@@ -3301,7 +3529,7 @@ HTML_TEMPLATE = """
   function drawBuildingLabel(context, label, layout) {
     const point = projectBuildingPoint(label.x, label.y, label.z, layout);
     context.save();
-    context.font = '600 10px Inter, sans-serif';
+    context.font = '600 10px "Rethink Sans", sans-serif';
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillStyle = label.color;
@@ -3361,7 +3589,7 @@ HTML_TEMPLATE = """
     const simulation = prototypeSimulation.enabled();
     const result = simulation ? prototypeSimulation.result() : prototypeLive.result();
     const legend = document.getElementById('building-heat-legend');
-    const source = simulation ? 'SIMULATED' : 'LIVE';
+    const source = simulation ? (prototypeSimulation.replaying() ? 'RECORDED REPLAY' : 'SIMULATED') : 'LIVE';
     const description = 'Normalized estimate: blue = lower, red = higher, gray = unknown, stripes = partial. Not a measured temperature or fire location.';
     legend.textContent = result ? `${source} · ${description}` : `${source} · Waiting for an estimate. ${description}`;
     if (!result || !result.heatmap) return;
@@ -3412,6 +3640,7 @@ HTML_TEMPLATE = """
     const boxes = [];
     const labels = [];
     floors.forEach(floor => createBuildingLevel(floor, boxes, labels));
+    addSimulatedCameraMarkers(boxes, labels, floors);
     const faces = boxes.flatMap(box => buildingBoxFaces(box, layout, floors));
     addHeatmapFaces(faces, layout, floors);
     faces.sort((left, right) => {
@@ -3460,7 +3689,7 @@ HTML_TEMPLATE = """
       }
     });
 
-    context.font = '600 10px Inter, sans-serif';
+    context.font = '600 10px "Rethink Sans", sans-serif';
     context.textAlign = 'left';
     context.textBaseline = 'top';
     floors.forEach((floor, index) => {
@@ -3497,8 +3726,16 @@ HTML_TEMPLATE = """
   }
 
   // ── SOCKET ─────────────────────────────────
-  socket.on('connect',    () => addLog('Connected to GaKuna server', 'conn'));
-  socket.on('disconnect', () => addLog('Disconnected from server',   'err'));
+  socket.on('connect', () => {
+    document.getElementById('server-status').textContent = 'Server connected';
+    document.querySelector('.status-dot').classList.add('connected');
+    addLog('Connected to GaKuna server', 'conn');
+  });
+  socket.on('disconnect', () => {
+    document.getElementById('server-status').textContent = 'Server disconnected · data may be stale';
+    document.querySelector('.status-dot').classList.remove('connected');
+    addLog('Disconnected from server', 'err');
+  });
   socket.on('node_update',    node    => updateNodeCard(node));
   socket.on('nodes_changed', () => window.location.reload());
   socket.on('camera_update',  cam     => updateCameraCard(cam));
@@ -3562,6 +3799,38 @@ HTML_TEMPLATE = """
     return camera.stale || !camera.__receivedAt || ageNow > 5 ? 'stale' : 'online';
   }
 
+  function readingFreshness(node, ageField) {
+    const nodeState = nodeFreshness(node);
+    if (nodeState !== 'online') return nodeState;
+    if (node[ageField] == null) return 'unknown';
+    const age = Number(node[ageField]) + (Date.now() - node.__receivedAt) / 1000;
+    return Number.isFinite(age) && age <= 5 ? 'online' : 'stale';
+  }
+
+  function refreshNodeCardStatus(node) {
+    const card = document.getElementById(`card-${node.id}`);
+    if (!card) return;
+    const freshness = nodeFreshness(node);
+    document.getElementById(`dot-${node.id}`).classList.toggle('online', freshness === 'online');
+    document.getElementById(`conn-label-${node.id}`).textContent = freshness.toUpperCase();
+    card.classList.toggle('connected', freshness === 'online');
+    card.classList.toggle('stale', freshness === 'stale');
+    const temperature = document.getElementById(`temp-${node.id}`);
+    if (node.temperature != null) {
+      const current = readingFreshness(node, 'temperature_age_seconds') === 'online';
+      temperature.textContent = `${Number(node.temperature).toFixed(1)}${current ? '' : ' (not current)'}`;
+      temperature.className = `sensor-value ${current ? sensorSeverity(node.temperature, 'ambient') : ''}`;
+    }
+    const blocked = document.getElementById(`blocked-${node.id}`);
+    blocked.textContent = freshness !== 'online' ? 'UNKNOWN' : node.blocked ? 'YES' : 'NO';
+    blocked.className = `sensor-value ${freshness !== 'online' ? '' : node.blocked ? 'danger' : 'normal'}`;
+    const thermal = document.getElementById(`thermal-${node.id}`);
+    const thermalCurrent = readingFreshness(node, 'thermal_frame_age_seconds') === 'online';
+    thermal.textContent = node.thermal_max == null ? '--' :
+      `${Number(node.thermal_max).toFixed(1)}${thermalCurrent ? '' : ' (not current)'}`;
+    thermal.className = `sensor-value ${thermalCurrent && node.thermal_max != null ? sensorSeverity(node.thermal_max, 'thermal') : ''}`;
+  }
+
   function updateCameraStatus(camera) {
     const statusEl = document.getElementById(`cam-status-${camera.id}`);
     const markerEl = document.getElementById(`cam-marker-${camera.id}`);
@@ -3603,7 +3872,6 @@ HTML_TEMPLATE = """
   function updateNodeCard(node) {
     node.__receivedAt = Date.now();
     overviewNodes[node.id] = node;
-    renderOverview();
 
     const card      = document.getElementById(`card-${node.id}`);
     const dot       = document.getElementById(`dot-${node.id}`);
@@ -3617,7 +3885,10 @@ HTML_TEMPLATE = """
     const lastSeen  = document.getElementById(`lastseen-${node.id}`);
     const firmwareEl = document.getElementById(`firmware-${node.id}`);
     const ipEl = document.getElementById(`node-ip-${node.id}`);
-    if (!card) return;
+    if (!card) {
+      renderOverview();
+      return;
+    }
 
     const freshness = nodeFreshness(node);
     dot.classList.toggle('online', freshness === 'online');
@@ -3656,6 +3927,7 @@ HTML_TEMPLATE = """
     if (ipEl) ipEl.textContent = `${node.ip || 'DHCP'}:${node.port || 5001}`;
 
     updateThermalCard(node);
+    renderOverview();
   }
 
   const MAP_NODE_AREAS = {
@@ -3665,6 +3937,56 @@ HTML_TEMPLATE = """
     node_22: 'Floor 2 · Middle',
     node_23: 'Floor 2 · Right end'
   };
+
+  function renderPriorityAlerts() {
+    const alerts = [];
+    MAP_NODE_IDS.forEach(id => {
+      const node = overviewNodes[id];
+      const freshness = nodeFreshness(node);
+      if (freshness !== 'online') {
+        alerts.push({ id, severity: 'stale', label: freshness === 'unregistered' ? 'NOT REGISTERED' : freshness.toUpperCase(), text: MAP_NODE_AREAS[id] });
+        return;
+      }
+      const cameraBlocked = overviewCameras.some(camera =>
+        camera.node_id === id && cameraFreshness(camera) === 'online' && camera.blocked);
+      if (node.blocked || cameraBlocked) {
+        alerts.push({ id, severity: 'critical', text: `${MAP_NODE_AREAS[id]} · Blockage reported` });
+      }
+      [['thermal_max', 'thermal', 'Thermal surface', 'thermal_frame_age_seconds'],
+       ['temperature', 'ambient', 'Air temperature', 'temperature_age_seconds']].forEach(([field, kind, label, ageField]) => {
+        if (node[field] == null) return;
+        const readingState = readingFreshness(node, ageField);
+        if (readingState !== 'online') {
+          alerts.push({ id, severity: 'stale', label: readingState.toUpperCase(), text: `${MAP_NODE_AREAS[id]} · ${label} not current` });
+          return;
+        }
+        const severity = sensorSeverity(node[field], kind);
+        if (severity !== 'normal') alerts.push({
+          id, severity: severity === 'danger' ? 'critical' : 'warning',
+          text: `${MAP_NODE_AREAS[id]} · ${label} ${Number(node[field]).toFixed(1)} °C · ${severity === 'danger' ? 'Critical' : 'Warning'}`
+        });
+      });
+    });
+    const rank = { critical: 0, warning: 1, stale: 2 };
+    alerts.sort((a, b) => rank[a.severity] - rank[b.severity]);
+    const container = document.getElementById('priority-alerts');
+    const signature = JSON.stringify(alerts);
+    if (container.dataset.signature === signature) return;
+    container.dataset.signature = signature;
+    container.replaceChildren();
+    if (!alerts.length) {
+      container.textContent = 'No alerts reported. Unobserved conditions are unknown.';
+      return;
+    }
+    alerts.forEach(alert => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `priority-alert ${alert.severity}`;
+      button.textContent = `${alert.label || alert.severity.toUpperCase()} · ${alert.text}`;
+      button.addEventListener('click', () => selectOverviewNode(alert.id));
+      container.appendChild(button);
+    });
+  }
 
   function renderOverview() {
     const mappedNodes = MAP_NODE_IDS.map(id => overviewNodes[id]).filter(Boolean);
@@ -3699,13 +4021,14 @@ HTML_TEMPLATE = """
     });
     overviewCameras.forEach(updateCameraStatus);
     Object.values(overviewNodes).forEach(node => {
+      refreshNodeCardStatus(node);
       updateSupervisedStatus(node);
       if (document.getElementById(`t-status-${node.id}`)) updateThermalStatus(node);
     });
 
     const liveThermalNodes = MAP_NODE_IDS
       .map(id => overviewNodes[id])
-      .filter(node => node && nodeFreshness(node) === 'online' && node.thermal_max != null);
+      .filter(node => node && readingFreshness(node, 'thermal_frame_age_seconds') === 'online' && node.thermal_max != null);
     liveThermalNodes.sort((a, b) => b.thermal_max - a.thermal_max);
     const hotspotValue = document.getElementById('summary-hotspot-value');
     const hotspotDetail = document.getElementById('summary-hotspot-detail');
@@ -3733,6 +4056,7 @@ HTML_TEMPLATE = """
     document.getElementById('summary-blocked-detail').textContent =
       blocked.length ? blocked.join(' · ') : 'Offline or stale areas have unknown status.';
 
+    renderPriorityAlerts();
     renderSelectedNode();
     renderBuildingModel();
   }
@@ -3757,11 +4081,11 @@ HTML_TEMPLATE = """
     document.getElementById('selected-marker-info').textContent = printedMarkerStatus(camera);
     document.getElementById('selected-node-seen').textContent = node?.last_seen || '--';
     document.getElementById('selected-node-ambient').textContent =
-      node?.temperature == null ? '--' : `${Number(node.temperature).toFixed(1)} °C`;
+      node?.temperature == null ? '--' : `${Number(node.temperature).toFixed(1)} °C${readingFreshness(node, 'temperature_age_seconds') === 'online' ? '' : ' (not current)'}`;
     document.getElementById('selected-node-humidity').textContent =
       node?.humidity == null ? '--' : `${Number(node.humidity).toFixed(1)} %`;
     document.getElementById('selected-node-hotspot').textContent =
-      node?.thermal_max == null ? '--' : `${Number(node.thermal_max).toFixed(1)} °C`;
+      node?.thermal_max == null ? '--' : `${Number(node.thermal_max).toFixed(1)} °C${readingFreshness(node, 'thermal_frame_age_seconds') === 'online' ? '' : ' (not current)'}`;
     document.getElementById('selected-node-blocked').textContent =
       freshness !== 'online' ? 'UNKNOWN' : node.blocked ? 'BLOCKED' : 'No blockage reported';
     renderSelectedMedia();
@@ -3781,7 +4105,7 @@ HTML_TEMPLATE = """
         placeholder.textContent = 'No MLX90640 thermal frame received from this node yet.';
         return;
       }
-      if (nodeFreshness(node) !== 'online') {
+      if (readingFreshness(node, 'thermal_frame_age_seconds') !== 'online') {
         placeholder.textContent = `Thermal feed is not live. Last frame: ${node.thermal_last || node.last_seen || 'unknown'}.`;
         return;
       }
@@ -3845,21 +4169,6 @@ HTML_TEMPLATE = """
     cameraImage.style.display = cameraImage.dataset.loaded ? 'block' : 'none';
     placeholder.style.display = cameraImage.dataset.loaded ? 'none' : 'flex';
     placeholder.textContent = 'Connecting to the ESP32-CAM feed…';
-  }
-
-  function playSelectedSound() {
-    const track = Number(document.getElementById('selected-audio-track').value);
-    playSound(selectedNodeId, track);
-  }
-
-  // ── LAYOUT SWITCHING ───────────────────────
-  function setOverviewLayout(layout, button) {
-    const container = document.getElementById('overview-container');
-    if (!container) return;
-    container.className = `layout-${layout}`;
-    document.querySelectorAll('.layout-toggle-btn').forEach(btn => {
-      btn.classList.toggle('active', btn === button);
-    });
   }
 
   function renderNodePreviews() {
@@ -3939,11 +4248,11 @@ HTML_TEMPLATE = """
       return;
     }
 
-    const freshness = nodeFreshness(node);
+    const freshness = readingFreshness(node, 'thermal_frame_age_seconds');
     status.className = freshness === 'online' ? 'pill pill-live' :
       freshness === 'stale' ? 'pill pill-stale' : 'pill';
     status.textContent = freshness === 'online' ? 'Live' :
-      freshness === 'stale' ? 'Stale' : 'Offline';
+      freshness === 'stale' ? 'Stale' : freshness === 'unknown' ? 'Unknown' : 'Offline';
     card.classList.toggle('stale-thermal', freshness !== 'online');
   }
 
@@ -3957,7 +4266,7 @@ HTML_TEMPLATE = """
         <div class="node-header">
           <div>
             <div class="card-title"></div>
-            <div class="card-sub">MLX90640 thermal camera</div>
+            <div class="card-sub" id="t-last-${node.id}">MLX90640 thermal camera · Last frame: unknown</div>
           </div>
           <span class="pill" id="t-status-${node.id}">No data</span>
         </div>
@@ -3980,14 +4289,19 @@ HTML_TEMPLATE = """
 
     const img    = document.getElementById(`tfeed-${node.id}`);
     const ph     = document.getElementById(`tph-${node.id}`);
+    document.getElementById(`t-last-${node.id}`).textContent =
+      `MLX90640 thermal camera · Last frame: ${node.thermal_last || 'unknown'}`;
 
     if (node.has_thermal) {
       if (!img.dataset.started) {
         img.dataset.started = '1';
-        img.src = `/api/node/${node.id}/thermal/feed`;
         img.onload = () => { ph.style.display = 'none'; };
+        img.onerror = () => {
+          ph.textContent = 'Thermal stream unavailable.';
+          ph.style.display = 'flex';
+        };
+        img.src = `/api/node/${node.id}/thermal/feed`;
       }
-      ph.style.display = 'none';
     }
 
     const hot = document.getElementById(`t-hot-${node.id}`);
@@ -4049,7 +4363,7 @@ HTML_TEMPLATE = """
         </div>
         <div class="camera-footer">
           <span class="stale-badge" id="cam-status-${cam.id}">DEBRIS: UNKNOWN</span>
-          <span style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted)" id="cam-error-${cam.id}"></span>
+          <span style="font-size:10px;color:var(--muted)" id="cam-error-${cam.id}"></span>
         </div>
         <p class="map-note" id="cam-marker-${cam.id}">Printed test images: Unknown</p>
       `;

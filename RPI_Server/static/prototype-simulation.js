@@ -4,15 +4,77 @@ const GakunaSimulation = (() => {
     const enabled = document.getElementById('simulation-enabled');
     const inputs = document.getElementById('simulation-inputs');
     const status = document.getElementById('simulation-status');
+    const cameraMode = document.getElementById('simulation-cameras-enabled');
+    const cameraSummary = document.getElementById('camera-simulation-summary');
+    const nameInput = document.getElementById('recording-name');
+    const startButton = document.getElementById('recording-start');
+    const stopButton = document.getElementById('recording-stop');
+    const recordings = document.getElementById('recording-list');
+    const refreshButton = document.getElementById('recording-refresh');
+    const replayButton = document.getElementById('recording-replay');
+    const exitButton = document.getElementById('recording-exit');
+    const exportLink = document.getElementById('recording-export');
+    const recordingStatus = document.getElementById('recording-status');
+    const replaySnapshot = document.getElementById('replay-snapshot');
+    const replaySnapshotContent = document.getElementById('replay-snapshot-content');
     let result = null;
+    let latest = null;
     let message = 'Simulation disabled.';
     let revision = 0;
-    let timer;
+    let timer = null;
+    let work = null;
+    let recording = null;
+    let replay = null;
+    let replayTimer = null;
+    let busy = false;
+
+    async function requestJson(url, options) {
+      const response = await fetch(url, options);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `Server error (${response.status}).`);
+      return data;
+    }
+
+    function postJson(url, data) {
+      return requestJson(url, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      });
+    }
+
+    function controls() {
+      const locked = busy || !!recording || !!replay;
+      startButton.disabled = locked || !enabled.checked || !latest;
+      stopButton.disabled = busy || !recording;
+      replayButton.disabled = locked || !recordings.value;
+      refreshButton.disabled = locked;
+      recordings.disabled = locked;
+      nameInput.disabled = locked;
+      exitButton.disabled = busy || !replay;
+      enabled.disabled = locked;
+      inputs.hidden = !!replay;
+      inputs.disabled = busy || !!replay || !enabled.checked;
+      exportLink.hidden = !recordings.value;
+      if (recordings.value) exportLink.href = `/api/prototype/recordings/${recordings.value}?download=1`;
+      replaySnapshot.hidden = !replay;
+    }
 
     function update(messageText) {
       message = messageText;
       status.textContent = message;
+      if (!enabled.checked || (replay ? !result?.camera_simulation : !cameraMode.checked)) {
+        cameraSummary.textContent = 'Synthetic camera observations inactive.';
+      } else if (!result) {
+        cameraSummary.textContent = 'Waiting for synthetic camera results.';
+      } else {
+        const segments = Object.entries(result.camera_simulation.segments);
+        cameraSummary.textContent = segments.length
+          ? 'Synthetic segment states: ' + segments.map(([id, state]) =>
+            `${id.replace(/_/g, ' ').replace('|', ' ↔ ')}: ${state.toUpperCase()}`).join(' · ')
+          : 'No simulated camera coverage.';
+      }
       onChange();
+      controls();
     }
 
     function snapshot() {
@@ -29,18 +91,39 @@ const GakunaSimulation = (() => {
           nodes[id][input.dataset.simSource] = { value: Number(input.value), timestamp };
         }
       });
-      inputs.querySelectorAll('[data-sim-segment]').forEach(input => {
-        segments[input.dataset.simSegment] = input.value;
+      if (!cameraMode.checked) {
+        inputs.querySelectorAll('[data-sim-segment]').forEach(input => {
+          segments[input.dataset.simSegment] = input.value;
+        });
+        return { timestamp, source: 'simulated', nodes, segments };
+      }
+      const camera_observations = Array.from(inputs.querySelectorAll('[data-sim-camera]'), row => {
+        const segment = row.querySelector('[data-sim-camera-segment]').value;
+        const observation = row.querySelector('[data-sim-camera-observation]').value;
+        const markerClasses = observation === 'unknown' ? [] :
+          observation === 'stale' ? ['BLOCKAGE'] : observation.split(',');
+        return {
+          id: `synthetic-${row.dataset.simCamera}`,
+          timestamp: observation === 'stale' ? timestamp - 6 : timestamp,
+          regions: segment ? [{ segment, polygon: [[0, 0], [1, 0], [1, 1], [0, 1]] }] : [],
+          detections: markerClasses.map((markerClass, index) => {
+            const x = 0.1 + index * 0.45;
+            return { class: markerClass, polygon: [[x, 0.2], [x + 0.35, 0.2],
+              [x + 0.35, 0.8], [x, 0.8]] };
+          })
+        };
       });
-      return { timestamp, source: 'simulated', nodes, segments };
+      return { timestamp, source: 'simulated', nodes, segments, camera_observations };
     }
 
     async function calculate(currentRevision) {
       try {
+        const captured = snapshot();
+        const capturedAt = performance.now();
         const response = await fetch('/api/prototype/simulated-routes', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(snapshot())
+          body: JSON.stringify(captured)
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || `Server error (${response.status}).`);
@@ -49,33 +132,212 @@ const GakunaSimulation = (() => {
           throw new Error('Unexpected routing response or graph version.');
         }
         if (currentRevision !== revision || !enabled.checked) return;
+        if (cameraMode.checked && (!data.camera_simulation ||
+            !Array.isArray(data.camera_simulation.markers) ||
+            !Array.isArray(data.camera_simulation.unmapped))) {
+          throw new Error('Unexpected synthetic camera response.');
+        }
         result = data;
-        update(`Simulated routes calculated (${data.algorithm_version}). No device commands sent.`);
+        latest = { snapshot: captured, revision: currentRevision };
+        if (recording && currentRevision !== recording.lastRevision) {
+          recordFrame(recording, captured, capturedAt, currentRevision);
+        }
+        const mode = cameraMode.checked ? 'Synthetic camera observations' : 'Manual segment assumptions';
+        const unmapped = cameraMode.checked ? ` ${data.camera_simulation.unmapped.length} unmapped image(s).` : '';
+        update(`${mode}: simulated routes calculated (${data.algorithm_version}).${unmapped} No device commands sent.`);
       } catch (error) {
         if (currentRevision !== revision || !enabled.checked) return;
         result = null;
+        latest = null;
         update(`Simulation error: ${error.message}`);
+        if (recording) {
+          recording.error = `Simulation input or calculation failed: ${error.message}`;
+          recordingStatus.textContent = `Recording incomplete: ${recording.error}`;
+        }
       }
     }
 
     function schedule() {
+      if (replay) return;
       revision += 1;
       clearTimeout(timer);
+      timer = null;
       result = null;
+      latest = null;
       inputs.disabled = !enabled.checked;
+      inputs.querySelectorAll('[data-sim-segment]').forEach(input => { input.disabled = cameraMode.checked; });
+      inputs.querySelectorAll('[data-sim-camera-segment], [data-sim-camera-observation]')
+        .forEach(input => { input.disabled = !cameraMode.checked; });
       if (!enabled.checked) {
         update('Simulation disabled.');
         return;
       }
       update('Calculating simulated routes...');
       const currentRevision = revision;
-      timer = setTimeout(() => calculate(currentRevision), 250);
+      timer = setTimeout(() => {
+        timer = null;
+        work = calculate(currentRevision);
+      }, 250);
     }
 
     enabled.addEventListener('change', schedule);
     inputs.addEventListener('input', schedule);
+
+    function recordFrame(active, captured, capturedAt, currentRevision) {
+      active.lastRevision = currentRevision;
+      const sequence = ++active.sequence;
+      const elapsed = Math.max(0, Math.round(capturedAt - active.startedAt));
+      active.queue = active.queue.then(async () => {
+        if (active.error) return;
+        await postJson(`/api/prototype/recordings/${active.id}/frames`, {
+          sequence, elapsed_ms: elapsed, snapshot: captured
+        });
+        recordingStatus.textContent = `Recording #${active.id}: ${sequence + 1} frames saved.`;
+      }).catch(error => {
+        active.error = error.message;
+        recordingStatus.textContent = `Recording incomplete: ${error.message}. Stop and start a new recording.`;
+      });
+    }
+
+    startButton.addEventListener('click', async () => {
+      if (busy || recording || replay || !enabled.checked || !latest) return;
+      busy = true;
+      controls();
+      const initial = latest;
+      const startedAt = performance.now();
+      try {
+        const data = await postJson('/api/prototype/recordings', {
+          name: nameInput.value, snapshot: initial.snapshot
+        });
+        recording = {
+          id: data.id, sequence: 0, lastRevision: initial.revision,
+          startedAt, queue: Promise.resolve(), error: null
+        };
+        recordingStatus.textContent = `Recording #${data.id}: 1 frame saved.`;
+      } catch (error) {
+        recordingStatus.textContent = `Could not start recording: ${error.message}`;
+      } finally {
+        busy = false;
+        controls();
+      }
+    });
+
+    stopButton.addEventListener('click', async () => {
+      if (!recording || busy) return;
+      busy = true;
+      controls();
+      const active = recording;
+      try {
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+          work = calculate(revision);
+        }
+        if (work) await work;
+        await active.queue;
+        if (active.error) throw new Error(active.error);
+        const duration_ms = Math.round(performance.now() - active.startedAt);
+        await postJson(`/api/prototype/recordings/${active.id}/finish`, { duration_ms });
+        recordingStatus.textContent = `Recording #${active.id} saved with ${active.sequence + 1} frames.`;
+      } catch (error) {
+        recordingStatus.textContent = `Recording #${active.id} incomplete: ${error.message}. Saved frames remain available.`;
+      } finally {
+        recording = null;
+        busy = false;
+        controls();
+        refreshRecordings(false);
+      }
+    });
+
+    async function refreshRecordings(announce = true) {
+      try {
+        const data = await requestJson('/api/prototype/recordings');
+        const selected = recordings.value;
+        recordings.replaceChildren(new Option('Select a recording', ''));
+        data.forEach(item => recordings.add(new Option(
+          `${item.name} · ${item.frame_count} frames${item.finished_at ? '' : ' · incomplete'}`, item.id
+        )));
+        recordings.value = Array.from(recordings.options).some(option => option.value === selected) ? selected : '';
+        if (announce) recordingStatus.textContent = `${data.length} saved recording(s).`;
+        controls();
+      } catch (error) {
+        recordingStatus.textContent = `Could not load recordings: ${error.message}`;
+      }
+    }
+
+    function canonical(value) {
+      if (Array.isArray(value)) return value.map(canonical);
+      if (value && typeof value === 'object') {
+        return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
+      }
+      return value;
+    }
+
+    replayButton.addEventListener('click', async () => {
+      if (busy || recording || replay || !recordings.value) return;
+      busy = true;
+      controls();
+      try {
+        const data = await requestJson(`/api/prototype/recordings/${recordings.value}`);
+        if (data.format !== 'gakuna-simulation-recording-v1' || !Array.isArray(data.frames) ||
+            !data.frames.length || JSON.stringify(canonical(data.graph)) !== JSON.stringify(canonical(graph))) {
+          throw new Error('Recording graph or format is incompatible. Export the JSON to inspect it.');
+        }
+        revision += 1;
+        clearTimeout(timer);
+        timer = null;
+        latest = null;
+        replay = { data, startedAt: performance.now(), wasEnabled: enabled.checked };
+        if (!enabled.checked) {
+          enabled.checked = true;
+          enabled.dispatchEvent(new Event('change'));
+        }
+        playFrame(0);
+      } catch (error) {
+        recordingStatus.textContent = `Could not replay: ${error.message}`;
+      } finally {
+        busy = false;
+        controls();
+      }
+    });
+
+    function playFrame(index) {
+      if (!replay) return;
+      const frame = replay.data.frames[index];
+      result = frame.result;
+      replaySnapshotContent.textContent = JSON.stringify(frame.snapshot, null, 2);
+      const incomplete = replay.data.finished_at ? '' : ' · incomplete recording';
+      recordingStatus.textContent = `REPLAY · ${replay.data.name} · frame ${index + 1}/${replay.data.frames.length} · ${(frame.elapsed_ms / 1000).toFixed(2)} s${incomplete}`;
+      update('Recorded simulation result; no calculations or device commands during replay.');
+      const next = replay.data.frames[index + 1];
+      if (next) {
+        const delay = Math.max(0, next.elapsed_ms - (performance.now() - replay.startedAt));
+        replayTimer = setTimeout(() => playFrame(index + 1), delay);
+      } else {
+        const duration = replay.data.duration_ms ?? frame.elapsed_ms;
+        replayTimer = setTimeout(() => {
+          if (replay) recordingStatus.textContent += ' · finished; exit replay to resume.';
+        }, Math.max(0, duration - (performance.now() - replay.startedAt)));
+      }
+    }
+
+    exitButton.addEventListener('click', () => {
+      if (!replay || busy) return;
+      clearTimeout(replayTimer);
+      const wasEnabled = replay.wasEnabled;
+      replay = null;
+      enabled.checked = wasEnabled;
+      enabled.dispatchEvent(new Event('change'));
+      recordingStatus.textContent = 'Replay exited. Original simulation inputs restored.';
+      controls();
+    });
+    recordings.addEventListener('change', controls);
+    refreshButton.addEventListener('click', () => refreshRecordings());
+    controls();
+    refreshRecordings(false);
     return {
       enabled: () => enabled.checked,
+      replaying: () => !!replay,
       result: () => result,
       message: () => message
     };

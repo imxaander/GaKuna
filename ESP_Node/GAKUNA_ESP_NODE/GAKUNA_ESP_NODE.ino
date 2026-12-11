@@ -40,7 +40,7 @@ const char* PASSWORD    = GAKUNA_WIFI_PASSWORD;
 const char* PI_IP       = "192.168.1.13";
 const int   PI_PORT     = 5001;   // Must match ESP32_SERVER_PORT in server.py
 const char* NODE_ID     = "node_11"; // Set to this board's ID in the server node registry before flashing
-const char* FIRMWARE_VERSION = "1.1.0";
+const char* FIRMWARE_VERSION = "1.2.0-test";
 
 // ─── OBJECTS ──────────────────────────────────
 DHT dht(DHT_PIN, DHT_TYPE);
@@ -54,6 +54,12 @@ WiFiClient client;
 String lastCommand   = "";       // Avoid replaying audio on every loop
 unsigned long lastSend = 0;      // Throttle sensor sends
 const int SEND_INTERVAL = 1000;   // Send sensor data every 500ms
+const unsigned long CONTROL_TIMEOUT_MS = 5000;
+SemaphoreHandle_t controlMutex;
+bool controlArmed = false;
+bool audioReady = false;
+unsigned long lastHeartbeat = 0;
+String reportedSign = "STOP";
 
 // ─── HELPERS ──────────────────────────────────
 void setLEDs(String command) {
@@ -72,6 +78,7 @@ void playAudio(String command) {
     if (command == lastCommand) return;
     lastCommand = command;
 
+    if (!audioReady) return;
     if      (command == "LEFT")  dfPlayer.play(TRACK_LEFT);
     else if (command == "RIGHT") dfPlayer.play(TRACK_RIGHT);
     else if (command == "STOP")  dfPlayer.play(TRACK_STOP);
@@ -79,6 +86,62 @@ void playAudio(String command) {
     else if (command == "DOWN")  dfPlayer.play(TRACK_DOWN);
     else if (command == "UP")    dfPlayer.play(TRACK_UP);
     else if (command == "OTHER_SIDE") dfPlayer.play(TRACK_OTHER_SIDE);
+}
+
+void stopTestLocked() {
+    if (controlArmed) lastCommand = "";
+    controlArmed = false;
+    reportedSign = "STOP";
+    setLEDs("STOP");
+    playAudio("STOP");
+}
+
+void stopTest() {
+    xSemaphoreTake(controlMutex, portMAX_DELAY);
+    stopTestLocked();
+    xSemaphoreGive(controlMutex);
+}
+
+void controlWatchdog(void*) {
+    for (;;) {
+        xSemaphoreTake(controlMutex, portMAX_DELAY);
+        if (controlArmed && millis() - lastHeartbeat >= CONTROL_TIMEOUT_MS) {
+            stopTestLocked();
+        }
+        xSemaphoreGive(controlMutex);
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+}
+
+void handleControlCommand(const String& command) {
+    xSemaphoreTake(controlMutex, portMAX_DELAY);
+    if (command == "ARM_TEST") {
+        stopTestLocked();
+        lastHeartbeat = millis();
+        controlArmed = true;
+    } else if (command == "HEARTBEAT") {
+        if (controlArmed) lastHeartbeat = millis();
+    } else if (command == "DISARM_TEST") {
+        stopTestLocked();
+    } else if (controlArmed && command.startsWith("PLAY:")) {
+        String trackText = command.substring(5);
+        int track = trackText.toInt();
+        if (audioReady && track >= TRACK_LEFT && track <= TRACK_OTHER_SIDE &&
+            trackText == String(track)) {
+            dfPlayer.play(track);
+        } else {
+            Serial.println("Invalid or unavailable sound track.");
+        }
+    } else if (controlArmed && (command == "LEFT" || command == "RIGHT" ||
+               command == "STOP" || command == "OFF" || command == "DOWN" ||
+               command == "UP" || command == "OTHER_SIDE")) {
+        setLEDs(command);
+        playAudio(command);
+        reportedSign = command;
+    } else {
+        Serial.println("Command rejected: test not armed or invalid.");
+    }
+    xSemaphoreGive(controlMutex);
 }
 
 float readThermalMax() {
@@ -120,6 +183,10 @@ void connectToPi() {
 // ─── SETUP ────────────────────────────────────
 void setup() {
     Serial.begin(115200);
+    pinMode(LEFT_LED, OUTPUT);
+    pinMode(RIGHT_LED, OUTPUT);
+    pinMode(CROSS_LED, OUTPUT);
+    setLEDs("STOP");
 
     // Temperature sensor
     dht.begin();
@@ -138,9 +205,13 @@ void setup() {
     }
 
     // LED pins
-    pinMode(LEFT_LED,  OUTPUT);
-    pinMode(RIGHT_LED, OUTPUT);
-    pinMode(CROSS_LED, OUTPUT);
+    controlMutex = xSemaphoreCreateMutex();
+    if (controlMutex == nullptr) {
+        setLEDs("STOP");
+        Serial.println("Control mutex unavailable; test control disabled.");
+        while (true) delay(1000);
+    }
+    setLEDs("STOP");
 
     // DFPlayer
     Serial2.begin(9600, SERIAL_8N1, DF_RX_PIN, DF_TX_PIN);
@@ -148,16 +219,21 @@ void setup() {
     if (!dfPlayer.begin(Serial2)) {
         Serial.println("DFPlayer not found — check wiring and SD card!");
     } else {
+        audioReady = true;
         Serial.println("DFPlayer ready.");
         dfPlayer.volume(25);  // 0-30
+    }
+
+    stopTest();
+    if (xTaskCreate(controlWatchdog, "control-watchdog", 4096, nullptr, 2, nullptr) != pdPASS) {
+        Serial.println("Control watchdog unavailable; test control disabled.");
+        while (true) delay(1000);
     }
 
     // WiFi + Pi connection
     connectToWiFi();
     connectToPi();
 
-    // Startup indication
-    setLEDs("OFF");
     Serial.println("GaKuna Node Ready.");
 }
 
@@ -165,6 +241,7 @@ void setup() {
 void loop() {
     // Reconnect if dropped
     if (!client.connected()) {
+        stopTest();
         Serial.println("Pi disconnected, reconnecting...");
         client.stop();
         lastCommand = "";  // Reset so audio replays after reconnect
@@ -195,6 +272,11 @@ void loop() {
         DynamicJsonDocument doc(8192);
         doc["node_id"] = NODE_ID;
         doc["firmware_version"] = FIRMWARE_VERSION;
+        xSemaphoreTake(controlMutex, portMAX_DELAY);
+        doc["control_protocol"] = 1;
+        doc["control_armed"] = controlArmed;
+        doc["control_sign"] = reportedSign;
+        xSemaphoreGive(controlMutex);
         doc["temp"]    = tempC;
         doc["humidity"] = humidity;
         doc["thermal"] = isnan(thermalMax) ? -127.0 : thermalMax;
@@ -227,19 +309,7 @@ void loop() {
 
         if (command.length() > 0) {
             Serial.println("Command: " + command);
-            if (command.startsWith("PLAY:")) {
-                String trackText = command.substring(5);
-                int track = trackText.toInt();
-                if (track >= TRACK_LEFT && track <= TRACK_OTHER_SIDE &&
-                    trackText == String(track)) {
-                    dfPlayer.play(track);
-                } else {
-                    Serial.println("Invalid sound track.");
-                }
-            } else {
-                setLEDs(command);
-                playAudio(command);
-            }
+            handleControlCommand(command);
         }
     }
 }

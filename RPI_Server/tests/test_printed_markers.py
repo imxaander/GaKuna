@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from printed_markers import PrintedMarkerRecognizer, load_recognizer, map_markers
+from printed_markers import PrintedMarkerRecognizer, load_recognizer, map_camera_observations, map_markers
 
 
 EDGE = "floor2_left_stairs|node_21"
@@ -102,6 +102,47 @@ class PrintedMarkerTests(unittest.TestCase):
             PrintedMarkerRecognizer({"blank": {"class": "CLEAR", "image": np.zeros((100, 100), dtype=np.uint8)}})
         with self.assertRaises(ValueError):
             map_markers([], [{"segment": EDGE, "polygon": [[0, 0], [1, 0], [2, 1]]}], {EDGE})
+
+    def test_multiple_cameras_require_all_fresh_clear_and_blockage_wins(self):
+        def camera(name, detections, timestamp=100):
+            return {"id": name, "timestamp": timestamp, "regions": [REGION], "detections": detections}
+
+        one = camera("one", [marker("CLEAR")])
+        two = camera("two", [marker("CLEAR")])
+        fuse = lambda cameras: map_camera_observations(cameras, {EDGE}, 100, 5)
+        self.assertEqual(fuse([one, two])["segments"][EDGE], "clear")
+        for other in (camera("two", []), camera("two", [marker("FIRE")]),
+                      camera("two", [marker("BLOCKAGE")], 94),
+                      camera("two", [marker("CLEAR")], 101)):
+            self.assertEqual(fuse([one, other])["segments"][EDGE], "unknown")
+        result = fuse([one, camera("two", [marker("BLOCKAGE")]), camera("three", [])])
+        self.assertEqual(result["segments"][EDGE], "blocked")
+        self.assertEqual(result["markers"][-1]["camera_id"], "two")
+
+    def test_unmapped_hazards_invalidate_clear_and_are_not_assigned(self):
+        partial = {"segment": EDGE, "polygon": [[0, 0], [0.5, 0], [0.5, 1], [0, 1]]}
+        camera = {
+            "id": "one", "timestamp": 100, "regions": [partial],
+            "detections": [marker("CLEAR", 0.1), marker("FIRE", 0.45)],
+        }
+        result = map_camera_observations([camera], {EDGE}, 100, 5)
+        self.assertEqual(result["segments"][EDGE], "unknown")
+        self.assertEqual(result["unmapped"][0]["class"], "FIRE")
+        camera["regions"] = []
+        result = map_camera_observations([camera], {EDGE}, 100, 5)
+        self.assertEqual(result["segments"], {})
+        self.assertEqual(len(result["unmapped"]), 2)
+
+    def test_camera_observation_validation_rejects_invalid_input(self):
+        camera = {"id": "one", "timestamp": 100, "regions": [REGION], "detections": [marker("CLEAR")]}
+        with self.assertRaises(ValueError):
+            map_camera_observations([camera, camera], {EDGE}, 100, 5)
+        with self.assertRaises(ValueError):
+            map_camera_observations([{**camera, "timestamp": float("nan")}], {EDGE}, 100, 5)
+        with self.assertRaises(ValueError):
+            map_camera_observations([{**camera, "detections": [{"class": "FIRE"}]}], {EDGE}, 100, 5)
+        with self.assertRaises(ValueError):
+            map_camera_observations([{**camera, "regions": [{**REGION, "segment": "not-an-edge"}]}], {EDGE}, 100, 5)
 
 
 if __name__ == "__main__":

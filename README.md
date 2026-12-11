@@ -38,7 +38,16 @@ dashboard's **Settings** tab:
 - A camera ID must match `CAMERA_ID` in its ESP32-CAM firmware. Leave its URL
   blank for the TCP frame stream, or enter an HTTP snapshot URL.
 
-The **Overview** tab includes an interactive isometric 3D schematic based on
+The **Emergency Mode** tab is a monitoring workspace with a side-by-side 3D
+model and node details, priority status alerts, and an in-page full-screen
+view (press Escape to exit). It does not activate an emergency or send device
+commands. Node selection is shared between the model, node list, and alerts.
+The dashboard also provides Node Information, ESP32 Cameras, Thermal Cameras,
+and Settings & Configuration tabs; device discovery is under Settings.
+Supervised device controls remain in Node Information and can operate physical
+outputs when armed. The theme toggle changes the display only.
+
+The emergency workspace includes an interactive isometric 3D schematic based on
 the supplied floor plans. Drag to orbit, scroll to zoom, and use Shift-drag to
 pan; switch between floors, separate them, or enable the upper-floor cutaway
 to inspect both levels. Selecting a model node generates a prototype path along
@@ -71,6 +80,42 @@ flashing each physical node. Before compiling, copy
 same folder and add the local Wi-Fi credentials. The real `wifi_secrets.h` is
 git-ignored and must not be committed.
 
+To exercise the camera-to-route pipeline without reference images, enable
+**Simulated hazard routing**, then **Use simulated camera observations**.
+Under **Synthetic camera observations**, assign a simulated camera to a
+segment and choose CLEAR, BLOCKAGE, FIRE, unknown, or a stale blockage.
+You can also select pairs of test-image classes for one camera.
+These are imagined observations and coverage, not camera calibration. The
+simulation replaces manual segment assumptions while enabled. BLOCKAGE wins;
+otherwise a segment is clear only if every simulated camera covering it
+reports fresh CLEAR. FIRE and unknown observations prevent a clear result.
+Unmapped hazards conservatively prevent clear results for that camera.
+Synthetic blockage and FIRE-image markers appear at approximate segment
+positions in the 3D schematic; they do not represent measured locations.
+This pipeline is display-only, uses no real camera detections, and sends no
+sign or audio commands. Live camera-to-route integration remains pending.
+
+### Recording simulated scenarios
+
+1. Enable **Simulated hazard routing** and wait for its calculation.
+2. Open **Scenario recording and replay**, enter a name, and select **Start
+   recording**. Change simulated temperatures, segment states, or synthetic
+   camera observations, then select **Stop recording**.
+3. Select a saved recording to **Replay** it or **Export JSON**. Use **Refresh
+   list** if needed, and **Exit replay** to restore the previous simulation.
+   Expand **Recorded input for this frame** to inspect the saved inputs.
+
+The initial frame and successful calculations after the 250 ms input debounce
+are saved; rapid intermediate edits may be combined. Each recording is limited
+to 1,000 frames and six hours. Interrupted or failed recordings remain marked
+incomplete; their saved frames can still be replayed or exported. Replay uses
+saved results rather than recalculating and requires the current graph to match
+the recorded graph. The SQLite database defaults to `RPI_Server/gakuna_nodes.db`;
+`GAKUNA_DATABASE_PATH` (or the legacy `GAKUNA_NODE_DB_PATH`) overrides it.
+Only simulated inputs and results are recorded. Recording and replay neither
+capture live telemetry nor send device commands, and are not validated
+evacuation guidance.
+
 Configure ambient and thermal warning/critical temperature pairs under
 **Settings** after validating values for the site. These thresholds classify
 displayed readings only.
@@ -79,7 +124,7 @@ displayed readings only.
 
 The server starts with test control disabled for every node. The updated ESP32
 node sketch must be flashed to each node before it can be enabled; ESP32-CAM
-firmware does not need updating for this feature. In the **Nodes** tab, enable
+firmware does not need updating for this feature. In the **Node Information** tab, enable
 the supervised test separately for each connected node. The server waits for
 the node's software acknowledgement before sending sign or audio commands.
 The existing temperature/contour-blockage rules resume during an active test;

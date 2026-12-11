@@ -51,10 +51,29 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(cameras.status_code, 200)
         self.assertTrue(cameras.get_json()[0]["stale"])
 
+    def test_node_sensor_ages_are_independent_of_connection_telemetry(self):
+        node = server.NodeState({"id": "node_11", "name": "Test", "ip": "DHCP", "port": 5001})
+        node.connected = True
+        node.last_seen_epoch = 99
+        node.temperature_last_epoch = 98
+        node.thermal_frame_last_epoch = 90
+        with patch.object(server.time, "time", return_value=100):
+            snapshot = node.to_dict()
+        self.assertEqual(snapshot["last_seen_age_seconds"], 1)
+        self.assertEqual(snapshot["temperature_age_seconds"], 2)
+        self.assertEqual(snapshot["thermal_frame_age_seconds"], 10)
+
+        node.temperature_last_epoch = None
+        node.thermal_frame_last_epoch = None
+        snapshot = node.to_dict()
+        self.assertIsNone(snapshot["temperature_age_seconds"])
+        self.assertIsNone(snapshot["thermal_frame_age_seconds"])
+
     def test_overview_renders_floor_plans_and_prototype_warning(self):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"Prototype guidance", response.data)
+        self.assertNotIn(b"Prototype guidance", response.data)
+        self.assertIn(b"not validated evacuation guidance", response.data)
         self.assertIn(b'id="building-model-canvas"', response.data)
         self.assertIn(b"function renderBuildingModel()", response.data)
         self.assertIn(b"function shortestBuildingRoute(startId)", response.data)
@@ -105,6 +124,106 @@ class DashboardTests(unittest.TestCase):
         response = self.client.post("/api/prototype/simulated-routes", json=state)
         self.assertEqual(response.status_code, 400)
         self.assertIn("error", response.get_json())
+
+    def test_recording_persists_ordered_inputs_and_calculated_results(self):
+        state = {
+            "timestamp": 100, "source": "simulated", "nodes": {},
+            "segments": {},
+        }
+        with patch.object(server.NodeState, "send_command") as send_command, \
+                patch.object(server.NodeState, "send_sound") as send_sound:
+            response = self.client.post("/api/prototype/recordings", json={"name": "Trial", "snapshot": state})
+            self.assertEqual(response.status_code, 201)
+            recording_id = response.get_json()["id"]
+            state["segments"] = {"floor2_left_stairs|node_21": "blocked"}
+            frame = {"sequence": 1, "elapsed_ms": 1250, "snapshot": state}
+            response = self.client.post(f"/api/prototype/recordings/{recording_id}/frames", json=frame)
+            self.assertEqual(response.status_code, 201)
+            response = self.client.post(f"/api/prototype/recordings/{recording_id}/finish",
+                                        json={"duration_ms": 2000})
+            self.assertEqual(response.status_code, 200)
+            response = self.client.get(f"/api/prototype/recordings/{recording_id}?download=1")
+            self.assertIn("attachment", response.headers["Content-Disposition"])
+            recording = response.get_json()
+            self.assertEqual(recording["graph"], server.BUILDING_GRAPH)
+            self.assertEqual(recording["duration_ms"], 2000)
+            self.assertEqual([frame["elapsed_ms"] for frame in recording["frames"]], [0, 1250])
+            self.assertEqual(recording["frames"][1]["snapshot"], state)
+            self.assertEqual(recording["frames"][1]["result"]["edges"]["floor2_left_stairs|node_21"]["state"], "blocked")
+            self.assertNotIn("floor2_left_stairs", recording["frames"][1]["result"]["routes"]["node_21"]["points"])
+            self.assertEqual(self.client.post(f"/api/prototype/recordings/{recording_id}/frames", json=frame).status_code, 400)
+            send_command.assert_not_called()
+            send_sound.assert_not_called()
+        self.assertIn(recording_id, [item["id"] for item in self.client.get("/api/prototype/recordings").get_json()])
+
+    def test_recording_rejects_bad_frames_and_preserves_partial_recording(self):
+        state = {"timestamp": 100, "source": "simulated", "nodes": {}, "segments": {}}
+        self.assertEqual(self.client.post("/api/prototype/recordings",
+                                          json={"name": "", "snapshot": state}).status_code, 400)
+        response = self.client.post("/api/prototype/recordings", json={"name": "Partial", "snapshot": state})
+        recording_id = response.get_json()["id"]
+        url = f"/api/prototype/recordings/{recording_id}/frames"
+        self.assertEqual(self.client.post(url, json={"sequence": 2, "elapsed_ms": 1, "snapshot": state}).status_code, 400)
+        invalid = {**state, "source": "live"}
+        self.assertEqual(self.client.post(url, json={"sequence": 1, "elapsed_ms": 1, "snapshot": invalid}).status_code, 400)
+        self.assertEqual(self.client.post(url, json={"sequence": 1, "elapsed_ms": 10, "snapshot": state}).status_code, 201)
+        self.assertEqual(self.client.post(url, json={"sequence": 2, "elapsed_ms": 9, "snapshot": state}).status_code, 400)
+        self.assertEqual(self.client.post(f"/api/prototype/recordings/{recording_id}/finish",
+                                          json={"duration_ms": 9}).status_code, 400)
+        recording = self.client.get(f"/api/prototype/recordings/{recording_id}").get_json()
+        self.assertIsNone(recording["finished_at"])
+        self.assertEqual(len(recording["frames"]), 2)
+        self.assertEqual(self.client.get("/api/prototype/recordings/99999999").status_code, 404)
+
+    def test_recording_keeps_original_synthetic_camera_observations(self):
+        camera = {"id": "test", "timestamp": 100,
+                  "regions": [{"segment": "floor2_left_stairs|node_21",
+                               "polygon": [[0, 0], [1, 0], [1, 1], [0, 1]]}],
+                  "detections": [{"class": "BLOCKAGE",
+                                  "polygon": [[0.1, 0.1], [0.4, 0.1], [0.4, 0.4], [0.1, 0.4]]}]}
+        state = {"timestamp": 100, "source": "simulated", "nodes": {}, "segments": {},
+                 "camera_observations": [camera]}
+        recording_id = self.client.post("/api/prototype/recordings",
+                                        json={"name": "Synthetic", "snapshot": state}).get_json()["id"]
+        frame = self.client.get(f"/api/prototype/recordings/{recording_id}").get_json()["frames"][0]
+        self.assertEqual(frame["snapshot"], state)
+        self.assertEqual(frame["result"]["camera_simulation"]["segments"]["floor2_left_stairs|node_21"], "blocked")
+
+    def test_synthetic_camera_pipeline_routes_and_never_controls_devices(self):
+        edge = "floor2_left_stairs|node_21"
+        polygon = [[0.1, 0.1], [0.4, 0.1], [0.4, 0.4], [0.1, 0.4]]
+        state = {
+            "timestamp": 100, "source": "simulated", "nodes": {}, "segments": {},
+            "camera_observations": [{
+                "id": "synthetic-1", "timestamp": 100,
+                "regions": [{"segment": edge, "polygon": [[0, 0], [1, 0], [1, 1], [0, 1]]}],
+                "detections": [{"class": "BLOCKAGE", "polygon": polygon}],
+            }],
+        }
+        with patch.object(server.NodeState, "send_command") as send_command, \
+                patch.object(server.NodeState, "send_sound") as send_sound:
+            response = self.client.post("/api/prototype/simulated-routes", json=state)
+            self.assertEqual(response.status_code, 200)
+            result = response.get_json()
+            self.assertEqual(result["edges"][edge]["state"], "blocked")
+            self.assertNotIn("floor2_left_stairs", result["routes"]["node_21"]["points"])
+            self.assertEqual(result["camera_simulation"]["markers"][0]["segment"], edge)
+            state["camera_observations"][0]["detections"].append({"class": "FIRE", "polygon": polygon})
+            result = self.client.post("/api/prototype/simulated-routes", json=state).get_json()
+            self.assertEqual(result["edges"][edge]["state"], "blocked")
+            self.assertEqual({marker["class"] for marker in result["camera_simulation"]["markers"]},
+                             {"BLOCKAGE", "FIRE"})
+            state["camera_observations"][0]["timestamp"] = 94
+            result = self.client.post("/api/prototype/simulated-routes", json=state).get_json()
+            self.assertEqual(result["edges"][edge]["state"], "unknown")
+            self.assertEqual(result["camera_simulation"]["markers"], [])
+            send_command.assert_not_called()
+            send_sound.assert_not_called()
+        state["segments"] = {edge: "clear"}
+        self.assertEqual(self.client.post("/api/prototype/simulated-routes", json=state).status_code, 400)
+        state["segments"] = {}
+        state["camera_observations"][0]["detections"] = [None]
+        self.assertEqual(self.client.post("/api/prototype/simulated-routes", json=state).status_code, 400)
 
     def test_live_routes_use_independent_reading_freshness_and_no_segments(self):
         node = server.NodeState({

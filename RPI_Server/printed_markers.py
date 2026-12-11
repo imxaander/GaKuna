@@ -1,6 +1,7 @@
 """Experimental recognition of known printed test images, not real hazards."""
 
 import json
+import math
 from pathlib import Path
 
 import cv2
@@ -137,6 +138,8 @@ def map_markers(detections, regions, edge_ids):
     """Associate image markers with explicitly calibrated camera regions."""
     if not isinstance(regions, list):
         raise ValueError("Camera regions must be a list")
+    if not isinstance(detections, list):
+        raise ValueError("Camera detections must be a list")
     mapped = []
     unmapped = []
     states = {}
@@ -145,9 +148,12 @@ def map_markers(detections, regions, edge_ids):
         if not isinstance(region, dict) or set(region) != {"segment", "polygon"}:
             raise ValueError("Each region must contain segment and polygon")
         segment = region["segment"]
-        if segment not in edge_ids:
+        if not isinstance(segment, str) or segment not in edge_ids:
             raise ValueError(f"Unknown segment: {segment}")
-        polygon = np.asarray(region["polygon"], dtype=np.float32)
+        try:
+            polygon = np.asarray(region["polygon"], dtype=np.float32)
+        except (TypeError, ValueError) as error:
+            raise ValueError(f"Invalid region for segment: {segment}") from error
         if (polygon.ndim != 2 or polygon.shape[1] != 2 or len(polygon) < 3 or
                 not np.isfinite(polygon).all() or np.any(polygon < 0) or np.any(polygon > 1) or
                 abs(cv2.contourArea(polygon)) < 1e-6 or not cv2.isContourConvex(polygon)):
@@ -155,11 +161,17 @@ def map_markers(detections, regions, edge_ids):
         states[segment] = "unknown"
         calibrated.append((segment, polygon))
     for detection in detections:
-        if detection["class"] not in MARKER_CLASSES:
+        if (not isinstance(detection, dict) or not isinstance(detection.get("class"), str)
+                or detection["class"] not in MARKER_CLASSES or "polygon" not in detection):
             raise ValueError("Invalid detection class")
-        marker_polygon = np.asarray(detection["polygon"], dtype=np.float32)
+        try:
+            marker_polygon = np.asarray(detection["polygon"], dtype=np.float32)
+        except (TypeError, ValueError) as error:
+            raise ValueError("Invalid detection polygon") from error
         if (marker_polygon.shape != (4, 2) or not np.isfinite(marker_polygon).all() or
-                np.any(marker_polygon < 0) or np.any(marker_polygon > 1)):
+                np.any(marker_polygon < 0) or np.any(marker_polygon > 1) or
+                abs(cv2.contourArea(marker_polygon)) < 1e-6 or
+                not cv2.isContourConvex(marker_polygon)):
             raise ValueError("Invalid detection polygon")
         matching = {
             segment for segment, polygon in calibrated
@@ -181,3 +193,48 @@ def map_markers(detections, regions, edge_ids):
         if marker["class"] == "FIRE" and states[marker["segment"]] == "clear":
             states[marker["segment"]] = "unknown"
     return {"segments": states, "markers": mapped, "unmapped": unmapped}
+
+
+def map_camera_observations(cameras, edge_ids, timestamp, max_age):
+    """Fuse explicitly simulated camera observations without assuming coverage."""
+    if not isinstance(cameras, list):
+        raise ValueError("Camera observations must be a list")
+    if (isinstance(timestamp, bool) or not isinstance(timestamp, (int, float))
+            or not math.isfinite(timestamp)):
+        raise ValueError("Snapshot timestamp must be finite")
+    states = {}
+    markers = []
+    unmapped = []
+    seen = set()
+    for camera in cameras:
+        if not isinstance(camera, dict) or set(camera) != {"id", "timestamp", "regions", "detections"}:
+            raise ValueError("Each camera needs id, timestamp, regions and detections")
+        camera_id, observed = camera["id"], camera["timestamp"]
+        if not isinstance(camera_id, str) or not camera_id or camera_id in seen:
+            raise ValueError("Camera IDs must be unique nonempty strings")
+        seen.add(camera_id)
+        if observed is not None and (isinstance(observed, bool) or
+                not isinstance(observed, (int, float)) or not math.isfinite(observed)):
+            raise ValueError(f"{camera_id}: timestamp must be finite or null")
+        result = map_markers(camera["detections"], camera["regions"], edge_ids)
+        fresh = observed is not None and 0 <= timestamp - observed <= max_age
+        if not fresh:
+            result = map_markers([], camera["regions"], edge_ids)
+        elif any(item["class"] in ("BLOCKAGE", "FIRE") for item in result["unmapped"]):
+            result["segments"] = {
+                segment: "unknown" if state == "clear" else state
+                for segment, state in result["segments"].items()
+            }
+        for segment, state in result["segments"].items():
+            states.setdefault(segment, []).append(state)
+        markers.extend({**marker, "camera_id": camera_id} for marker in result["markers"])
+        unmapped.extend({**marker, "camera_id": camera_id} for marker in result["unmapped"])
+    return {
+        "segments": {
+            segment: "blocked" if "blocked" in observations else
+                     "clear" if all(state == "clear" for state in observations) else "unknown"
+            for segment, observations in states.items()
+        },
+        "markers": markers,
+        "unmapped": unmapped,
+    }

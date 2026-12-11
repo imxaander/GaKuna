@@ -20,26 +20,55 @@ commands are separate and do not implement this plan.
    Physical sensor and Pi performance validation remain outstanding.
 4. **Camera recognition:** an opt-in ORB printed-image matcher runs in a
    separate worker and reports fresh matches without changing device commands.
-   Synthetic multi-image tests pass. Real reference pictures, recognition
-   evaluation, camera-to-segment calibration, and route/3D integration remain.
+   The display-only synthetic camera pipeline maps observations to segments,
+   fuses overlapping cameras and visualizes approximate blockage/FIRE-image
+   markers on the 3D schematic. Real reference pictures, recognition
+   evaluation, camera-to-segment calibration, and live integration remain.
 5. **Supervised device testing:** a per-node test gate and heartbeat watchdog
    are implemented in the server and updated node firmware. Existing automatic
    rules run only during an armed test; firmware reports its requested state,
    not verified physical outputs. Hardware testing, physical sign mapping,
    route-to-sign control and evaluation of the watchdog remain outstanding.
-6. **Thesis evaluation:** create shared replay fixtures for Unity parity,
-   compare baselines, measure system latency and detection accuracy, and
-   document actual experimental results and limitations.
+6. **Thesis evaluation:** simulation-only timeline recording, SQLite storage,
+   JSON export, and recorded-result replay are implemented. Shared replay
+   fixtures for Unity parity, baseline comparisons, latency and detection
+   accuracy measurements, and actual experimental results remain outstanding.
 
 Do not treat later batches as implemented until their acceptance tests and
 hardware checks have been completed.
 
+## Continuation handoff
+
+- **Next without camera pictures:** manually exercise recording, replay, JSON
+  export, restart persistence and incomplete recordings using the README steps.
+  Then define repeatable evaluation scenarios and compare the deterministic
+  router with documented static-sign and shortest-path baselines. Preserve
+  snapshots, graph/algorithm versions, assumptions and results for each run.
+- **When reference pictures are available:** collect labeled photos across
+  distances, angles, lighting and occlusion; evaluate the matcher, calibrate
+  each camera's segment coverage, and only then plan live camera integration.
+  Synthetic observations are not evidence of live recognition performance.
+- **Hardware:** flash the updated node sketch only after configuring each
+  device; bench-test the supervised gate, timeout, reconnection, sign direction
+  and audio with physical observation. The node firmware was compiled but its
+  watchdog and physical outputs have not been verified by this work.
+- **Unity parity:** reconcile its older graph with the graph below and create
+  shared fixtures before claiming equivalent routes. Do not call the current
+  deterministic algorithm trained PPO.
+
+The running dashboard is the embedded template in `GAKUNA_SERVER_V3.py`, not
+the separate dashboard template. Run server regressions with
+`python -m unittest discover -s RPI_Server/tests -q`. The dashboard and device
+controls are unauthenticated; use a trusted test network. Do not connect
+prototype route or replay results to physical controls without a separate,
+explicitly supervised design and validation.
+
 ## Confirmed scope
 
 - The schematic has five nodes, a central ground-floor exit, and left, middle,
-  and right stairs connecting the two floors. `floorplans.md` describes an
-  older Unity graph that omits the middle connection and treats ground-floor
-  nodes as exits; it needs reconciliation with this confirmed layout.
+  and right stairs connecting the two floors. The older Unity graph omits
+  the middle connection and treats ground-floor nodes as exits; it needs
+  reconciliation with this confirmed layout.
 - The first milestone is a shared graph, hazard-aware routing, simulated inputs
   and dashboard visualization. Physical sign control and camera recognition
   follow separately.
@@ -73,11 +102,35 @@ Calibrate each fixed camera's field of view and associate observable regions
 with specific graph segments. The mapping helper requires a detected polygon
 to fit wholly within one unambiguous convex region; overlapping or missing
 coverage stays unknown. BLOCKAGE takes precedence over CLEAR; FIRE is a
-marker only and overrides a CLEAR assertion to unknown. This mapping helper is
-not yet connected to the live routing engine. A camera image does not by
-itself establish an object's world coordinates or prove an unseen segment is
-clear. A detection should eventually produce a labeled, approximate segment
-marker in the 3D display.
+marker only and overrides a CLEAR assertion to unknown. The synthetic routing
+endpoint uses this helper on explicit camera observations: any fresh BLOCKAGE
+wins, and CLEAR requires fresh CLEAR from every simulated camera covering the
+segment. Stale, missing, future-dated, unconfigured or ambiguous inputs remain
+unknown. An unmapped FIRE or BLOCKAGE prevents clear results for that camera.
+Synthetic marker positions are approximate segment midpoints, or stair
+endpoints on each visible floor, not object coordinates. This is not connected
+to real camera detections or live routing. A camera image does not by itself
+establish an object's world coordinates or prove an unseen segment is clear.
+
+## Simulation scenario recording
+
+Enable the simulated route, open **Scenario recording and replay**, name and
+start a recording, change the simulated inputs, and stop it. Refresh the list
+if needed, select a recording, then replay or export its JSON. Recorded input
+for each frame is available during replay; exit replay to restore the previous
+simulation. The initial state and successful calculations after the 250 ms
+debounce are stored, not every intermediate edit. A recording has at most
+1,000 frames and a six-hour duration. Interrupted or failed recordings remain
+incomplete, with persisted frames available for replay and export.
+
+The server stores timelines in the normal SQLite database
+(`RPI_Server/gakuna_nodes.db` by default, overridable with
+`GAKUNA_DATABASE_PATH` or the legacy `GAKUNA_NODE_DB_PATH`). JSON exports
+contain the graph, inputs, calculated results and version metadata. Replay
+displays those archived results without recalculation and requires the current
+graph to match. Neither recording nor replay captures live telemetry or sends
+device commands. These traces are simulated prototype results, not evidence of
+validated safety or measured human outcomes.
 
 ## Proposed deterministic routing: reference specification v1
 
@@ -99,8 +152,9 @@ nodes are unknown. `segments` maps edge IDs to `clear`, `blocked`, or
 The result includes graph and algorithm versions, source, timestamp, node and
 point heat estimates, edge costs and status, and a route for each node. Costs
 are integer millionths; `prototype` means the input data were complete, not
-that a route has been verified as safe. The pure function and simulation endpoint do not log or send commands; a later
-integration must explicitly record snapshots/results.
+that a route has been verified as safe. The pure function and simulation
+endpoint do not log or send commands; the separate opt-in recorder persists
+simulated snapshots and results.
 
 ### Graph
 
