@@ -26,6 +26,7 @@ build/
 *.ino.bin
 *.ino.hex
 ESP_Node/GAKUNA_ESP_NODE/wifi_secrets.h
+ESP_Cam/GAKUNA_ESP_CAM/wifi_secrets.h
 
 # ─── ML-Agents training ────────────────────────
 TrainerConfig/results/*/Evacuationer/events.out.tfevents.*

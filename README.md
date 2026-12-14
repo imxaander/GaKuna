@@ -79,6 +79,8 @@ flashing each physical node. Before compiling, copy
 `ESP_Node/GAKUNA_ESP_NODE/wifi_secrets.example.h` to `wifi_secrets.h` in the
 same folder and add the local Wi-Fi credentials. The real `wifi_secrets.h` is
 git-ignored and must not be committed.
+For the ESP32-CAM sketch, use the corresponding
+`ESP_Cam/GAKUNA_ESP_CAM/wifi_secrets.example.h` in the same way.
 
 To exercise the camera-to-route pipeline without reference images, enable
 **Simulated hazard routing**, then **Use simulated camera observations**.

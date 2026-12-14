@@ -1,5 +1,6 @@
 #include "esp_camera.h"
 #include <WiFi.h>
+#include "wifi_secrets.h"
 #include <WebServer.h>
 #include "esp_wifi.h"
 #include <string.h>
@@ -23,9 +24,9 @@
 #define PCLK_GPIO_NUM     22
 
 // ─── NETWORK CONFIG ───────────────────────────
-const char* SSID          = "ZTE_2.4G_Kdpmnr";
-const char* PASSWORD      = "tALcPp5t";
-const char* STREAM_HOST   = "192.168.1.13";
+const char* SSID          = GAKUNA_WIFI_SSID;
+const char* PASSWORD      = GAKUNA_WIFI_PASSWORD;
+const char* STREAM_HOST   = "192.168.7.54";
 const uint16_t STREAM_PORT = 8081;
 const char* CAMERA_ID     = "cam_4"; // Must match an ID in the server camera registry
 
