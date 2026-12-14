@@ -102,7 +102,6 @@ header { min-height: 64px; margin: 0; padding: 0; }
 .priority-alert.stale { border-left-color: var(--muted); }
 .selected-node-heading { align-items: flex-start; flex-direction: column; }
 .selected-node-details { line-height: 1.6; }
-.overview-data-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .overview-media, .overview-media-placeholder { min-height: 170px; }
 .overview-media img { max-height: 260px; }
 .simulation-panel { border-color: #665c78; }

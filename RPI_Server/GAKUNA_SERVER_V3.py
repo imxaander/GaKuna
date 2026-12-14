@@ -2136,7 +2136,7 @@ HTML_TEMPLATE = """
   .recording-snapshot { max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
   .building-model-viewport { position: relative; overflow: hidden; border: 1px solid var(--border);
                              border-radius: 10px; background: #0c121a; }
-  #building-model-canvas { display: block; width: 100%; height: 520px; touch-action: none; cursor: grab; }
+  #building-model-canvas { --model-height: 600px; display: block; width: 100%; height: var(--model-height); touch-action: none; cursor: grab; }
   #building-model-canvas.dragging { cursor: grabbing; }
   .building-model-hint { position: absolute; left: 12px; bottom: 10px; padding: 6px 9px;
                          border: 1px solid rgba(139,149,165,0.2); border-radius: 7px;
@@ -2177,13 +2177,25 @@ HTML_TEMPLATE = """
   .map-node-state { font-size: 9px; color: #d7dce3; }
   .map-note { color: var(--muted); font-size: 11px; margin-top: 10px; }
   .selected-node-card { padding: 18px; }
+  #selected-node-controls .node-controls { padding: 8px 0; }
+  .selected-control-heading { margin: 14px 0 8px; font-size: 13px; }
+  .selected-sign-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .selected-sign-buttons .selected-sign-button {
+    display: flex; flex-direction: column; justify-content: center; gap: 4px;
+    min-height: 76px; padding: 6px; font-size: 12px;
+  }
+  .selected-sign-button .icon { width: 34px; height: 34px; }
+  .selected-audio-group { margin-top: 10px; }
+  .selected-audio-group h5 { margin: 0 0 5px; font-size: 11px; color: var(--muted); }
+  .selected-audio-tracks { display: flex; flex-wrap: wrap; gap: 6px; }
+  #selected-node-controls button:disabled { opacity: 0.55; cursor: not-allowed; }
   .selected-node-subtitle { color: var(--muted); font-size: 11px; margin-top: 4px; }
   .selected-node-details { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--muted); font-size: 11px; }
   .selected-node-details strong { color: var(--text); font-weight: 500; }
   .overview-data-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px;
                          background: var(--border); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin: 14px 0; }
-  .overview-data { padding: 12px; background: var(--surface); text-align: center; }
-  .overview-data-value { font: 600 17px 'JetBrains Mono', monospace; }
+  .overview-data { padding: 10px 5px; background: var(--surface); text-align: center; overflow-wrap: anywhere; }
+  .overview-data-value { font: 600 13px 'JetBrains Mono', monospace; }
   .overview-data-label { color: var(--muted); font-size: 10px; margin-top: 4px; }
   .overview-media { position: relative; min-height: 220px; background: #05070a; border-radius: 10px; overflow: hidden; margin-top: 12px; }
   .overview-media img { display: block; width: 100%; max-height: 440px; object-fit: contain; margin: 0 auto; }
@@ -2232,8 +2244,7 @@ HTML_TEMPLATE = """
   #overview-container.layout-b .overview-other-nodes { display: none; }
   
   #overview-container.layout-b .map-card .model-node-list { display: none; }
-  #overview-container.layout-b .map-card .building-model-viewport { max-height: 500px; }
-  #overview-container.layout-b .map-card #building-model-canvas { height: auto; max-height: 500px; }
+  #overview-container.layout-b .map-card #building-model-canvas { height: min(var(--model-height), 560px); }
 
   .overview-other-nodes { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; padding: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
   .overview-other-nodes-title { grid-column: 1 / -1; font-size: 12px; font-weight: 600; color: var(--text); letter-spacing: 0.5px; margin-bottom: 2px; }
@@ -2257,9 +2268,8 @@ HTML_TEMPLATE = """
     .broadcast-bar { flex-direction: column; align-items: flex-start; }
     .settings-grid, .settings-fields, .threshold-grid { grid-template-columns: 1fr; }
     .overview-summary { grid-template-columns: 1fr; }
-    .overview-data-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .map-card { padding: 10px; }
-    #building-model-canvas { height: 400px; }
+    #building-model-canvas { --model-height: 460px; }
     .map-node-marker { min-width: 54px; padding: 4px 5px; }
     .map-node-state { font-size: 8px; }
     .map-header, .selected-node-heading { align-items: flex-start; flex-direction: column; }
@@ -2283,6 +2293,7 @@ HTML_TEMPLATE = """
   <symbol id="i-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
   <symbol id="i-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
   <symbol id="i-octagon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><path d="M9 12h6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></symbol>
   <symbol id="i-power" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></symbol>
   <symbol id="i-rotate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
   <symbol id="i-scan" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></symbol>
@@ -2350,8 +2361,9 @@ HTML_TEMPLATE = """
           </label>
           <label class="model-explode-toggle">
             <input type="checkbox" id="building-model-path" checked>
-            Show selected path
+            Show paths
           </label>
+          <button type="button" class="model-tool-btn" id="building-all-paths" aria-pressed="true">All nodes</button>
           <label class="model-explode-toggle">
             <input type="checkbox" id="building-live-route">
             Live temperature route
@@ -2364,10 +2376,35 @@ HTML_TEMPLATE = """
         <p class="model-path-status" id="building-path-status" role="status" aria-live="polite">Select a node to generate its schematic path to the Floor 1 exit.</p>
         <p class="model-path-status" id="live-routing-status" role="status" aria-live="polite">Live routing and heatmap inactive.</p>
         <p class="model-path-status" id="building-heat-legend" hidden>Normalized heat estimate: blue = lower, red = higher, gray = unknown, stripes = partial data. Schematic interpolation is not a measured temperature or fire location.</p>
+        <div class="building-model-viewport">
+          <canvas id="building-model-canvas" aria-label="Interactive isometric 3D schematic of both building floors">
+            Interactive building model. Use the node list below to select a node.
+          </canvas>
+          <div class="building-model-hint">Drag to orbit · scroll to zoom · Shift+drag to pan · click a node for details</div>
+        </div>
+        <p class="model-path-status" id="building-sign-source">Model signs show device reports.</p>
+        <section class="overview-summary" aria-label="Monitoring summary" aria-live="polite">
+          <div class="overview-stat">
+            <div class="overview-stat-label">Hottest live thermal area</div>
+            <div class="overview-stat-value" id="summary-hotspot-value">No live thermal data</div>
+            <div class="overview-stat-detail" id="summary-hotspot-detail">MLX90640 hotspot · thresholds not configured</div>
+          </div>
+          <div class="overview-stat">
+            <div class="overview-stat-label">Node connectivity</div>
+            <div class="overview-stat-value" id="summary-health-value">Checking nodes…</div>
+            <div class="overview-stat-detail" id="summary-health-detail">Stale readings are not treated as live.</div>
+          </div>
+          <div class="overview-stat">
+            <div class="overview-stat-label">Reported blocked areas</div>
+            <div class="overview-stat-value" id="summary-blocked-value">--</div>
+            <div class="overview-stat-detail" id="summary-blocked-detail">From configured node/camera sensors.</div>
+          </div>
+        </section>
         <details class="simulation-panel">
           <summary>Simulated hazard routing</summary>
           <p>Display-only simulation overrides live route and heatmap inputs while enabled. Values are not live readings and do not control signs or audio.
             Segment states are assumptions, not verified safety information.</p>
+          <p>Simulated LEFT and RIGHT are read from the front of each model sign. Node 22’s straight-ahead stair route has no matching sign segment. Outside simulation the signs show fresh device reports, which do not verify physical outputs.</p>
           <label><input id="simulation-enabled" type="checkbox"> Enable simulated route overlay</label>
           <fieldset id="simulation-inputs" disabled>
             <div class="simulation-readings">
@@ -2455,12 +2492,6 @@ HTML_TEMPLATE = """
             </details>
           </details>
         </details>
-        <div class="building-model-viewport">
-          <canvas id="building-model-canvas" aria-label="Interactive isometric 3D schematic of both building floors">
-            Interactive building model. Use the node list below to select a node.
-          </canvas>
-          <div class="building-model-hint">Drag to orbit · scroll to zoom · Shift+drag to pan · click a node for details</div>
-        </div>
         <div class="model-node-list" aria-label="Select a node">
           {% for marker in floor_map_nodes %}
           <button type="button" class="model-node-pick" data-model-node-id="{{ marker.id }}">
@@ -2511,28 +2542,6 @@ HTML_TEMPLATE = """
         </details>
       </section>
       <div class="monitoring-sidebar">
-      <section class="overview-summary" aria-label="Monitoring summary" aria-live="polite">
-        <div class="overview-stat">
-          <div class="overview-stat-label">Hottest live thermal area</div>
-          <div class="overview-stat-value" id="summary-hotspot-value">No live thermal data</div>
-          <div class="overview-stat-detail" id="summary-hotspot-detail">MLX90640 hotspot · thresholds not configured</div>
-        </div>
-        <div class="overview-stat">
-          <div class="overview-stat-label">Node connectivity</div>
-          <div class="overview-stat-value" id="summary-health-value">Checking nodes…</div>
-          <div class="overview-stat-detail" id="summary-health-detail">Stale readings are not treated as live.</div>
-        </div>
-        <div class="overview-stat">
-          <div class="overview-stat-label">Reported blocked areas</div>
-          <div class="overview-stat-value" id="summary-blocked-value">--</div>
-          <div class="overview-stat-detail" id="summary-blocked-detail">From configured node/camera sensors.</div>
-        </div>
-      </section>
-      <section class="priority-panel" aria-label="Priority monitoring alerts">
-        <p class="eyebrow">PRIORITY QUEUE</p>
-        <h2>Monitoring alerts</h2>
-        <div id="priority-alerts" aria-live="polite">Waiting for node data.</div>
-      </section>
       <section class="selected-node-card" aria-live="polite">
         <p class="eyebrow">SELECTED NODE</p>
         <div class="selected-node-heading">
@@ -2564,6 +2573,50 @@ HTML_TEMPLATE = """
           <img id="selected-camera-feed" alt="Selected node ESP32-CAM view" style="display:none">
           <div class="overview-media-placeholder" id="selected-media-placeholder">Waiting for thermal data…</div>
         </div>
+        <details class="node-test-controls" id="selected-node-controls">
+          <summary>Signage and audio controls</summary>
+          <p>Manual supervised test controls for this node’s physical sign and speaker.</p>
+          <div class="node-controls">
+            <button type="button" class="btn btn-clear btn-sm" id="selected-test-toggle" disabled
+              onclick="toggleSupervisedTest(selectedNodeId)">Enable supervised test</button>
+            <span class="last-seen" id="selected-test-status" role="status">Select a node to use its controls.</span>
+          </div>
+          <h4 class="selected-control-heading" id="selected-sign-heading">Signage state</h4>
+          <div class="selected-sign-buttons" role="group" aria-labelledby="selected-sign-heading">
+            <button type="button" class="btn btn-left selected-sign-button" data-selected-test-command disabled onclick="sendCommand(selectedNodeId, 'LEFT')">
+              <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"/></svg>Left
+            </button>
+            <button type="button" class="btn btn-stop selected-sign-button" data-selected-test-command disabled onclick="sendCommand(selectedNodeId, 'STOP')">
+              <svg class="icon" aria-hidden="true"><use href="#i-octagon"/></svg>Stop
+            </button>
+            <button type="button" class="btn btn-right selected-sign-button" data-selected-test-command disabled onclick="sendCommand(selectedNodeId, 'RIGHT')">
+              <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg>Right
+            </button>
+          </div>
+          <div class="node-controls" role="group" aria-label="Other signage controls">
+            <button type="button" class="btn btn-off btn-sm" data-selected-test-command disabled onclick="sendCommand(selectedNodeId, 'OFF')">Off</button>
+            <button type="button" class="btn btn-clear btn-sm" data-selected-test-command disabled onclick="clearOverride(selectedNodeId)">Auto</button>
+          </div>
+          <h4 class="selected-control-heading">Play audio on node</h4>
+          {% for group, tracks in [('Hallway directions', [1, 2, 6]), ('Stair directions', [4, 5]), ('Stop instruction', [3])] %}
+          <div class="selected-audio-group" role="group" aria-label="{{ group }}">
+            <h5>{{ group }}</h5>
+            <div class="selected-audio-tracks">
+              {% for track in tracks %}
+              <button type="button" class="btn btn-clear btn-sm" data-selected-test-command disabled
+                onclick="playSound(selectedNodeId, {{ track }})" aria-label="Play: {{ sound_tracks[track] }}">
+                <svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>{{ sound_tracks[track] }}
+              </button>
+              {% endfor %}
+            </div>
+          </div>
+          {% endfor %}
+        </details>
+      </section>
+      <section class="priority-panel" aria-label="Priority monitoring alerts">
+        <p class="eyebrow">PRIORITY QUEUE</p>
+        <h2>Monitoring alerts</h2>
+        <div id="priority-alerts" aria-live="polite">Waiting for node data.</div>
       </section>
       </div>
 
@@ -2816,8 +2869,10 @@ HTML_TEMPLATE = """
   const MAP_NODE_IDS = ['node_11', 'node_12', 'node_21', 'node_22', 'node_23'];
   let alertThresholds = {{ alert_thresholds | tojson }};
   const overviewNodes = {};
+  let overviewRenderPending = false;
   const overviewCameras = [];
   let selectedNodeId = 'node_11';
+  let buildingRouteNodeId = null;
   let selectedMedia = 'thermal';
   const BUILDING_GRAPH = {{ building_graph | tojson }};
   const BUILDING_NODE_POSITIONS = Object.fromEntries(
@@ -2960,11 +3015,11 @@ HTML_TEMPLATE = """
       const dy = event.clientY - buildingDrag.y;
       if (Math.abs(dx) + Math.abs(dy) > 2) buildingDrag.moved = true;
       if (buildingDrag.pan) {
-        buildingView.panX += dx;
-        buildingView.panY += dy;
+        buildingView.panX -= dx;
+        buildingView.panY -= dy;
       } else {
-        buildingView.yaw += dx * 0.008;
-        buildingView.elevation = Math.max(0.2, Math.min(1.05, buildingView.elevation - dy * 0.006));
+        buildingView.yaw -= dx * 0.008;
+        buildingView.elevation = Math.max(0.2, Math.min(1.05, buildingView.elevation + dy * 0.006));
       }
       buildingDrag.x = event.clientX;
       buildingDrag.y = event.clientY;
@@ -2980,6 +3035,7 @@ HTML_TEMPLATE = """
         const bounds = canvas.getBoundingClientRect();
         const hit = nearestBuildingNode(event.clientX - bounds.left, event.clientY - bounds.top);
         if (hit) selectOverviewNode(hit);
+        else showAllBuildingPaths();
       }
     });
     canvas.addEventListener('pointercancel', () => {
@@ -3003,6 +3059,7 @@ HTML_TEMPLATE = """
       buildingView.cutaway = event.target.checked;
       renderBuildingModel();
     });
+    document.getElementById('building-all-paths').addEventListener('click', showAllBuildingPaths);
     document.getElementById('building-model-path').addEventListener('change', event => {
       buildingView.showPath = event.target.checked;
       renderBuildingModel();
@@ -3167,58 +3224,160 @@ HTML_TEMPLATE = """
     context.restore();
   }
 
+  function buildingSignFacing(position) {
+    const hallDirection = Math.sign(BUILDING_WIDTH / 2 - position.x);
+    const stairAngle = 30 * Math.PI / 180;
+    return {
+      x: hallDirection * Math.cos(stairAngle),
+      y: hallDirection ? -Math.sin(stairAngle) : -1
+    };
+  }
+
+  function buildingSignState(id, simulation, route) {
+    if (simulation) {
+      if (route?.status === 'no_route') return 'STOP';
+      const next = BUILDING_ROUTE_POINTS[route?.points[1]];
+      if (!next) return null;
+      const position = BUILDING_NODE_POSITIONS[id];
+      const front = buildingSignFacing(position);
+      const lateral = (next.x - position.x) * front.y - (next.y - position.y) * front.x;
+      if (Math.abs(lateral) < 0.01) return null;
+      return lateral < 0 ? 'LEFT' : 'RIGHT';
+    }
+    const node = overviewNodes[id];
+    return nodeFreshness(node) === 'online' ? node.reported_sign : null;
+  }
+
+  function drawBuildingNodeSign(context, position, state, provisional, layout) {
+    const { x: frontX, y: frontY } = buildingSignFacing(position);
+    const rightX = frontY;
+    const rightY = -frontX;
+    const floor = buildingFloorBase(position.floor);
+    const centerZ = floor + 0.87;
+    const halfWidth = 0.76;
+    const halfHeight = 0.22;
+    const halfDepth = 0.08;
+    const project = (across, depth, up) => projectBuildingPoint(
+      position.x + across * rightX + depth * frontX,
+      position.y + across * rightY + depth * frontY,
+      centerZ + up, layout
+    );
+    const frontVisible = frontX * layout.sinYaw + frontY * layout.cosYaw > 0.01;
+    const visibleSide = Math.sign(rightX * layout.sinYaw + rightY * layout.cosYaw);
+    const face = (corners, color) => {
+      const points = corners.map(([across, depth, up]) => project(across, depth, up));
+      context.beginPath();
+      context.moveTo(points[0].x, points[0].y);
+      points.slice(1).forEach(point => context.lineTo(point.x, point.y));
+      context.closePath();
+      context.fillStyle = color;
+      context.fill();
+      context.stroke();
+    };
+    const w = halfWidth, h = halfHeight, d = halfDepth;
+    context.save();
+    const mount = project(0, 0, floor + 0.48 - centerZ);
+    const base = project(0, 0, -h);
+    context.beginPath();
+    context.moveTo(mount.x, mount.y);
+    context.lineTo(base.x, base.y);
+    context.lineWidth = 3;
+    context.strokeStyle = '#566579';
+    context.stroke();
+    context.lineWidth = 1;
+    context.strokeStyle = '#78899a';
+    face([[-w, -d, h], [w, -d, h], [w, d, h], [-w, d, h]], '#566579');
+    if (visibleSide) {
+      const side = visibleSide * w;
+      face([[side, -d, -h], [side, d, -h], [side, d, h], [side, -d, h]], '#263442');
+    }
+    if (!frontVisible) {
+      face([[-w, -d, -h], [w, -d, -h], [w, -d, h], [-w, -d, h]], '#344354');
+      context.restore();
+      return;
+    }
+
+    const origin = project(0, d, 0);
+    const right = project(w, d, 0);
+    const bottom = project(0, d, -h);
+    context.transform((right.x - origin.x) / 31, (right.y - origin.y) / 31,
+      (bottom.x - origin.x) / 9, (bottom.y - origin.y) / 9, origin.x, origin.y);
+    context.fillStyle = '#101923';
+    context.fillRect(-31, -9, 62, 18);
+    context.strokeStyle = '#78899a';
+    context.lineWidth = 1;
+    context.strokeRect(-31, -9, 62, 18);
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    [['LEFT', '←'], ['STOP', 'STOP'], ['RIGHT', '→']].forEach(([mode, symbol], index) => {
+      const x = (index - 1) * 20;
+      const active = state === mode;
+      context.fillStyle = active
+        ? (mode === 'STOP' ? '#a62936' : provisional ? '#8a610b' : '#176746')
+        : '#1c2733';
+      context.fillRect(x - 9, -7, 18, 14);
+      context.fillStyle = active ? '#fff' : '#8290a0';
+      context.font = `700 ${mode === 'STOP' ? 6 : 13}px "Rethink Sans", sans-serif`;
+      context.fillText(symbol, x, 0);
+    });
+    context.restore();
+  }
+
   function renderBuildingPath(context, layout, floors) {
     const status = document.getElementById('building-path-status');
     if (!buildingView.showPath) {
       status.textContent = 'Path overlay hidden. Schematic routes are not verified guidance.';
       return;
     }
-    let route;
-    let routeState;
-    if (prototypeSimulation.enabled() || liveRouteControl.checked) {
-      const simulation = prototypeSimulation.enabled();
-      const result = simulation ? prototypeSimulation.result() : prototypeLive.result();
-      const source = simulation ? (prototypeSimulation.replaying() ? 'RECORDED REPLAY' : 'SIMULATION') : 'LIVE TEMPERATURE';
-      if (!result) {
-        status.textContent = `${source} · ${simulation ? prototypeSimulation.message() : prototypeLive.message()}`;
-        return;
-      }
-      const computed = result.routes[selectedNodeId];
-      if (!computed || computed.status === 'no_route') {
-        status.textContent = `${source} · No route for the selected node under these assumptions.`;
-        return;
-      }
-      route = computed.points.map((id, index, ids) => ({
-        id,
-        ...BUILDING_ROUTE_POINTS[id],
-        edgeFromPrevious: index && BUILDING_ROUTE_POINTS[ids[index - 1]].floor !== BUILDING_ROUTE_POINTS[id].floor
-          ? 'stairs' : 'hallway'
-      }));
-      routeState = {
-        kind: computed.status === 'provisional' ? 'unknown' : 'clear',
-        message: `${source} · ${computed.uncertain_edges} uncertain segments · Not verified guidance.`
-      };
-    } else {
-      route = shortestBuildingRoute(selectedNodeId);
-      routeState = buildingRouteStatus(route);
-    }
-    if (!route.length) {
-      status.textContent = 'No schematic hallway/stair path is configured for this node.';
+    const simulation = prototypeSimulation.enabled();
+    const live = liveRouteControl.checked;
+    const result = simulation ? prototypeSimulation.result() : live ? prototypeLive.result() : null;
+    const source = simulation ? (prototypeSimulation.replaying() ? 'RECORDED REPLAY' : 'SIMULATION')
+      : live ? 'LIVE TEMPERATURE' : 'SCHEMATIC';
+    if ((simulation || live) && !result) {
+      status.textContent = `${source} · ${simulation ? prototypeSimulation.message() : prototypeLive.message()}`;
       return;
     }
 
-    const partial = route.some(point => !floors.includes(point.floor));
-    const modeMessage = routeState.kind === 'blocked' ? 'BLOCKED · ROUTE UNKNOWN' :
-      routeState.kind === 'unknown' ? 'STATUS UNKNOWN · PROTOTYPE PATH' : 'PROTOTYPE PATH · NOT VERIFIED';
-    status.textContent = `${modeMessage} · ${routeState.message}${partial ? ' Partial view; another floor is hidden.' : ''}`;
-    const color = routeState.kind === 'blocked' ? '#f85149' :
-      routeState.kind === 'unknown' ? '#d29922' : '#4c8dff';
-    const dashed = routeState.kind !== 'clear';
+    const ids = buildingRouteNodeId ? [buildingRouteNodeId] : Object.keys(BUILDING_NODE_POSITIONS);
+    const segments = new Map();
+    const severity = { clear: 0, unknown: 1, blocked: 2 };
+    let routesShown = 0;
+    let selectedMessage = '';
+    ids.forEach(id => {
+      const computed = result?.routes[id];
+      const route = result ? (computed?.points || []).map(pointId => ({
+        id: pointId, ...BUILDING_ROUTE_POINTS[pointId]
+      })) : shortestBuildingRoute(id);
+      if (!route.length) return;
+      routesShown++;
+      const routeState = result
+        ? { kind: computed.status === 'provisional' ? 'unknown' : 'clear',
+            message: `${computed.uncertain_edges} uncertain segments` }
+        : buildingRouteStatus(route);
+      selectedMessage = routeState.message;
+      for (let index = 1; index < route.length; index++) {
+        const from = route[index - 1];
+        const to = route[index];
+        const key = [from.id, to.id].sort().join('|');
+        const kind = result && !buildingRouteNodeId
+          ? (result.edges[key].uncertain ? 'unknown' : 'clear') : routeState.kind;
+        const existing = segments.get(key);
+        if (!existing || severity[kind] > severity[existing.kind]) {
+          segments.set(key, { from, to, kind });
+        }
+      }
+    });
+    const summary = buildingRouteNodeId
+      ? (routesShown ? selectedMessage : 'No route for the selected node')
+      : `All nodes · ${routesShown}/${ids.length} paths`;
+    status.textContent = `${source} · ${summary} · Prototype paths, not verified guidance.`;
 
     context.save();
-    for (let index = 1; index < route.length; index++) {
-      const from = route[index - 1];
-      const to = route[index];
+    for (const { from, to, kind } of segments.values()) {
+      const color = kind === 'blocked' ? '#f85149' : kind === 'unknown' ? '#d29922' : '#4c8dff';
+      const dashed = kind !== 'clear';
+      const stairs = from.floor !== to.floor;
       const fromVisible = floors.includes(from.floor);
       const toVisible = floors.includes(to.floor);
       const fromPoint = {
@@ -3232,7 +3391,7 @@ HTML_TEMPLATE = """
         const line = drawBuildingRouteSegment(
           context, fromPoint, toPoint, layout, color, dashed
         );
-        if (to.edgeFromPrevious === 'stairs') {
+        if (stairs) {
           const direction = from.floor > to.floor ? 'DOWN' : 'UP';
           drawBuildingStairBadge(context, {
             x: from.x,
@@ -3244,7 +3403,7 @@ HTML_TEMPLATE = """
         } else if (!dashed) {
           drawBuildingChevron(context, line.first, line.last, color);
         }
-      } else if (to.edgeFromPrevious === 'stairs' && (fromVisible || toVisible)) {
+      } else if (stairs && (fromVisible || toVisible)) {
         const visible = fromVisible ? fromPoint : toPoint;
         const visibleFloor = fromVisible ? from.floor : to.floor;
         const stub = {
@@ -3558,8 +3717,8 @@ HTML_TEMPLATE = """
       button.classList.remove('online', 'stale', 'offline', 'blocked');
       button.classList.add(freshness === 'unregistered' ? 'offline' : freshness);
       if (blocked) button.classList.add('blocked');
-      button.classList.toggle('selected', id === selectedNodeId);
-      button.setAttribute('aria-pressed', id === selectedNodeId ? 'true' : 'false');
+      button.classList.toggle('selected', id === buildingRouteNodeId);
+      button.setAttribute('aria-pressed', id === buildingRouteNodeId ? 'true' : 'false');
       button.querySelector('.model-node-state').textContent = blocked ? 'Blocked' :
         freshness === 'unregistered' ? 'Not registered' :
         freshness === 'online' ? 'Online' :
@@ -3624,6 +3783,11 @@ HTML_TEMPLATE = """
 
   function renderBuildingModel() {
     renderBuildingNodeList();
+    document.getElementById('building-all-paths').setAttribute('aria-pressed', String(!buildingRouteNodeId));
+    const simulation = prototypeSimulation.enabled();
+    document.getElementById('building-sign-source').textContent = simulation
+      ? `Model signs · ${prototypeSimulation.replaying() ? 'Recorded simulation' : 'Simulated states'}`
+      : 'Model signs · Device-reported states (software feedback)';
     const canvas = document.getElementById('building-model-canvas');
     if (!canvas) return;
     const bounds = canvas.getBoundingClientRect();
@@ -3681,18 +3845,24 @@ HTML_TEMPLATE = """
     renderBuildingPath(context, layout, floors);
     labels.forEach(label => drawBuildingLabel(context, label, layout));
 
+    const simulatedRoutes = simulation ? prototypeSimulation.result()?.routes : null;
     buildingNodeHits = [];
     Object.entries(BUILDING_NODE_POSITIONS).forEach(([id, position]) => {
       if (!floors.includes(position.floor)) return;
       const point = projectBuildingPoint(position.x, position.y,
         buildingFloorBase(position.floor) + 0.5, layout);
       buildingNodeHits.push({ id, x: point.x, y: point.y });
-      if (id === selectedNodeId) {
+      if (id === buildingRouteNodeId) {
         context.beginPath();
         context.arc(point.x, point.y, 13, 0, Math.PI * 2);
         context.strokeStyle = '#ffffff';
         context.lineWidth = 2;
         context.stroke();
+      }
+      if (!buildingRouteNodeId || id === buildingRouteNodeId) {
+        const route = simulatedRoutes?.[id];
+        drawBuildingNodeSign(context, position, buildingSignState(id, simulation, route),
+          route?.status === 'provisional', layout);
       }
     });
 
@@ -3708,7 +3878,14 @@ HTML_TEMPLATE = """
   function selectOverviewNode(nodeId) {
     stopOverviewStreams();
     selectedNodeId = nodeId;
+    buildingRouteNodeId = nodeId;
     renderSelectedNode();
+    renderBuildingModel();
+  }
+
+  function showAllBuildingPaths() {
+    buildingRouteNodeId = null;
+    renderSelectedNodeControls();
     renderBuildingModel();
   }
 
@@ -3750,7 +3927,7 @@ HTML_TEMPLATE = """
   socket.on('devices_update', devices => renderDevices(devices));
   socket.on('thresholds_update', thresholds => {
     alertThresholds = thresholds;
-    renderOverview();
+    scheduleOverviewRender();
   });
 
   document.querySelectorAll('.map-node-marker').forEach(marker => {
@@ -3763,7 +3940,7 @@ HTML_TEMPLATE = """
     ['ambient_warning_c', 'ambient_critical_c', 'thermal_warning_c', 'thermal_critical_c'],
     'threshold-status'
   );
-  window.setInterval(renderOverview, 1000);
+  window.setInterval(scheduleOverviewRender, 1000);
   Promise.all([
     fetch('/api/nodes').then(response => {
       if (!response.ok) throw new Error('Could not load nodes');
@@ -3781,7 +3958,7 @@ HTML_TEMPLATE = """
     alertThresholds = thresholds;
     nodes.forEach(updateNodeCard);
     cameras.forEach(updateCameraCard);
-    renderOverview();
+    scheduleOverviewRender();
   }).catch(error => addLog(`Overview data error: ${error.message}`, 'err'));
 
   // ── NODE CARDS ─────────────────────────────
@@ -3893,7 +4070,7 @@ HTML_TEMPLATE = """
     const firmwareEl = document.getElementById(`firmware-${node.id}`);
     const ipEl = document.getElementById(`node-ip-${node.id}`);
     if (!card) {
-      renderOverview();
+      scheduleOverviewRender();
       return;
     }
 
@@ -3934,7 +4111,7 @@ HTML_TEMPLATE = """
     if (ipEl) ipEl.textContent = `${node.ip || 'DHCP'}:${node.port || 5001}`;
 
     updateThermalCard(node);
-    renderOverview();
+    scheduleOverviewRender();
   }
 
   const MAP_NODE_AREAS = {
@@ -3992,6 +4169,15 @@ HTML_TEMPLATE = """
       button.textContent = `${alert.label || alert.severity.toUpperCase()} · ${alert.text}`;
       button.addEventListener('click', () => selectOverviewNode(alert.id));
       container.appendChild(button);
+    });
+  }
+
+  function scheduleOverviewRender() {
+    if (overviewRenderPending) return;
+    overviewRenderPending = true;
+    window.requestAnimationFrame(() => {
+      overviewRenderPending = false;
+      renderOverview();
     });
   }
 
@@ -4095,7 +4281,25 @@ HTML_TEMPLATE = """
       node?.thermal_max == null ? '--' : `${Number(node.thermal_max).toFixed(1)} °C${readingFreshness(node, 'thermal_frame_age_seconds') === 'online' ? '' : ' (not current)'}`;
     document.getElementById('selected-node-blocked').textContent =
       freshness !== 'online' ? 'UNKNOWN' : node.blocked ? 'BLOCKED' : 'No blockage reported';
+    renderSelectedNodeControls();
     renderSelectedMedia();
+  }
+
+  function renderSelectedNodeControls() {
+    const node = buildingRouteNodeId ? overviewNodes[selectedNodeId] : null;
+    const online = nodeFreshness(node) === 'online';
+    const testing = node?.test_mode === 'pending' || node?.test_mode === 'active';
+    const active = online && node.test_mode === 'active' && node.reported_armed === true;
+    const toggle = document.getElementById('selected-test-toggle');
+    toggle.disabled = !online || (!testing && (node.control_protocol !== 1 || node.reported_armed !== false));
+    toggle.textContent = testing ? 'Stop supervised test' : 'Enable supervised test';
+    const status = document.getElementById('selected-test-status');
+    status.textContent = !buildingRouteNodeId ? 'Select a node to use its controls.'
+      : !online ? 'Node offline, stale, or unregistered.'
+      : `Test ${node.test_mode || 'disabled'} · Reported sign: ${node.reported_sign || 'unknown'}`;
+    document.querySelectorAll('[data-selected-test-command]').forEach(button => {
+      button.disabled = !active;
+    });
   }
 
   function renderSelectedMedia() {
@@ -4232,12 +4436,7 @@ HTML_TEMPLATE = """
 
   function selectNodeFromPreview(nodeId) {
     if (!MAP_NODE_IDS.includes(nodeId)) return;
-    selectedNodeId = nodeId;
-    document.querySelectorAll('.model-node-pick').forEach(btn => {
-      btn.classList.toggle('selected', btn.dataset.modelNodeId === nodeId);
-    });
-    updateSelectedNodeDisplay();
-    renderBuildingModel();
+    selectOverviewNode(nodeId);
     renderNodePreviews();
   }
 
@@ -4328,7 +4527,7 @@ HTML_TEMPLATE = """
     const cameraIndex = overviewCameras.findIndex(item => item.id === cam.id);
     if (cameraIndex === -1) overviewCameras.push(cam);
     else overviewCameras[cameraIndex] = cam;
-    renderOverview();
+    scheduleOverviewRender();
 
     const grid = document.getElementById('cameras-grid');
     const none = document.getElementById('no-cameras');
