@@ -1,0 +1,10 @@
+{
+  "description": "A dark control-room dashboard for building operators to monitor sensor nodes, camera feeds, alerts, and prototype evacuation estimates in one place.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
