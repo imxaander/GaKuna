@@ -61,6 +61,25 @@ class SimulationEvaluationTests(unittest.TestCase):
         run = self.runs["stale_thermal"]
         self.assertTrue(run["routing_result"]["nodes"]["node_22"]["partial"])
 
+    def test_held_out_suite_is_distinct_and_uses_the_frozen_policies(self):
+        held_out = evaluate("held-out")
+        self.assertEqual(held_out, evaluate("held-out"))
+        self.assertEqual(held_out["suite"], "held-out-v1")
+        self.assertEqual(held_out["policy_versions"], self.report["policy_versions"])
+        self.assertEqual(held_out["graph"], self.report["graph"])
+        self.assertEqual(len(held_out["runs"]), 5)
+        self.assertTrue(self.runs.keys().isdisjoint(run["id"] for run in held_out["runs"]))
+        for run in held_out["runs"]:
+            self.assertLessEqual(set(run["truth_blocked_edges"]), EDGE_IDS)
+            for routes in run["comparisons"].values():
+                self.assertEqual(set(routes), SENSOR_IDS)
+
+        false_report = next(run for run in held_out["runs"] if run["id"] == "false_block_report_middle")
+        routes = false_report["comparisons"]
+        self.assertTrue(routes["static_sign"]["node_22"]["reaches_exit"])
+        self.assertNotEqual(routes["static_sign"]["node_22"]["points"],
+                            routes["shortest_path"]["node_22"]["points"])
+
 
 if __name__ == "__main__":
     unittest.main()

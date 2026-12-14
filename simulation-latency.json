@@ -1,0 +1,37 @@
+﻿{
+  "format": "gakuna-simulation-latency-v1",
+  "archive_sha256": "d966382e0efaf5e275fad1cd1fdb97f5006d54bead657831921064306cd5f41c",
+  "graph_version": "gakuna-schematic-v1",
+  "policy_versions": {
+    "hazard_aware": "hazard-route-v1",
+    "static_sign": "schematic-fixed-sign-v1",
+    "shortest_path": "reported-blocks-distance-v1"
+  },
+  "cases": [
+    "middle_and_right_stairs_blocked",
+    "right_upper_approach_unobserved",
+    "mixed_heat_right_with_stale_thermal",
+    "false_block_report_middle",
+    "right_stairs_blocked_left_warm_middle_unknown"
+  ],
+  "machine": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 191 Stepping 2, GenuineIntel",
+    "logical_cpus": 20,
+    "python": "3.12.10"
+  },
+  "warmup_rounds": 20,
+  "measurement_rounds": 200,
+  "timings": {
+    "routing_function": {
+      "samples": 1000,
+      "median_ms": 2.3714500000000003,
+      "p95_ms": 5.7278
+    },
+    "flask_test_client": {
+      "samples": 1000,
+      "median_ms": 5.9381,
+      "p95_ms": 10.6142
+    }
+  }
+}

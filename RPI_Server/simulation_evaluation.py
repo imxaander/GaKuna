@@ -1,5 +1,6 @@
 """Offline comparison of routing policies on fixed synthetic snapshots."""
 
+import argparse
 import json
 import sys
 
@@ -19,18 +20,38 @@ STATIC_ROUTES = {
 }
 
 
-def scenarios():
+REGRESSION_CASES = (
+    ("clear", {}, {}, {}, ()),
+    ("hot_left", {"node_11": (45, 80), "node_21": (45, 80)}, {}, {}, ()),
+    ("reported_stair_block", {}, {LEFT_STAIRS: "blocked"}, {}, (LEFT_STAIRS,)),
+    ("unobserved_stair_block", {}, {LEFT_STAIRS: "unknown"}, {}, (LEFT_STAIRS,)),
+    ("stale_thermal", {}, {}, {"node_22": MAX_AGE_SECONDS + 1}, ()),
+    ("exit_blocked", {}, {EXIT_APPROACH: "blocked"}, {}, (EXIT_APPROACH,)),
+)
+MID_STAIRS = "floor1_mid_stairs|floor2_mid_stairs"
+RIGHT_STAIRS = "floor1_right_stairs|floor2_right_stairs"
+RIGHT_UPPER_APPROACH = "floor2_right_stairs|node_23"
+HELD_OUT_CASES = (
+    ("middle_and_right_stairs_blocked", {}, {MID_STAIRS: "blocked", RIGHT_STAIRS: "blocked"},
+     {}, (MID_STAIRS, RIGHT_STAIRS)),
+    ("right_upper_approach_unobserved", {}, {RIGHT_UPPER_APPROACH: "unknown"},
+     {}, (RIGHT_UPPER_APPROACH,)),
+    ("mixed_heat_right_with_stale_thermal", {"node_12": (40, 64), "node_23": (34, 75)},
+     {}, {"node_23": MAX_AGE_SECONDS + 2}, ()),
+    ("false_block_report_middle", {}, {MID_STAIRS: "blocked"}, {}, ()),
+    ("right_stairs_blocked_left_warm_middle_unknown", {"node_11": (35, 60), "node_21": (39, 65)},
+     {RIGHT_STAIRS: "blocked", MID_STAIRS: "unknown"}, {}, (RIGHT_STAIRS,)),
+)
+
+
+def scenarios(suite="regression"):
     """Return fixed cases with separate observations and synthetic blockage truth."""
-    cases = [
-        ("clear", {}, {}, {}, ()),
-        ("hot_left", {"node_11": (45, 80), "node_21": (45, 80)}, {}, {}, ()),
-        ("reported_stair_block", {}, {LEFT_STAIRS: "blocked"}, {}, (LEFT_STAIRS,)),
-        ("unobserved_stair_block", {}, {LEFT_STAIRS: "unknown"}, {}, (LEFT_STAIRS,)),
-        ("stale_thermal", {}, {}, {"node_22": MAX_AGE_SECONDS + 1}, ()),
-        ("exit_blocked", {}, {EXIT_APPROACH: "blocked"}, {}, (EXIT_APPROACH,)),
-    ]
+    cases, start_time = {
+        "regression": (REGRESSION_CASES, 1_700_000_000),
+        "held-out": (HELD_OUT_CASES, 1_700_001_000),
+    }[suite]
     for index, (name, temperatures, observed, thermal_age, blocked) in enumerate(cases):
-        timestamp = 1_700_000_000 + index * 10
+        timestamp = start_time + index * 10
         nodes = {}
         for node in sorted(SENSOR_IDS):
             air, thermal = temperatures.get(node, (25, 30))
@@ -94,9 +115,9 @@ def score_route(points, edges, truth_blocked):
     }
 
 
-def evaluate():
+def evaluate(suite="regression"):
     runs = []
-    for case in scenarios():
+    for case in scenarios(suite):
         snapshot = case["snapshot"]
         result = calculate_routes(snapshot)
         policies = {
@@ -117,6 +138,7 @@ def evaluate():
         })
     return {
         "format": "gakuna-simulation-evaluation-v1",
+        **({"suite": "held-out-v1"} if suite == "held-out" else {}),
         "label": "Simulation only. Deterministic policies. No validated evacuation guidance.",
         "graph_version": GRAPH["version"],
         "graph": GRAPH,
@@ -144,5 +166,8 @@ def evaluate():
 
 
 if __name__ == "__main__":
-    json.dump(evaluate(), sys.stdout, indent=2, allow_nan=False)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--suite", choices=("regression", "held-out"), default="regression")
+    args = parser.parse_args()
+    json.dump(evaluate(args.suite), sys.stdout, indent=2, allow_nan=False)
     print()
