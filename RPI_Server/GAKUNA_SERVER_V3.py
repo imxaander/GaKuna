@@ -184,6 +184,9 @@ ALERT_THRESHOLDS = load_alert_thresholds()
 PI_HOST = '0.0.0.0'
 ESP32_SERVER_PORT = 5001
 CAMERA_STREAM_PORT = 8081
+MAX_NODE_MESSAGE_BYTES = 32 * 1024
+NODE_SOCKET_TIMEOUT_SECONDS = 15
+CAMERA_STATUS_INTERVAL_SECONDS = 1
 VALID_COMMANDS    = ["LEFT", "RIGHT", "STOP", "OFF", "DOWN", "UP", "OTHER_SIDE"]
 SOUND_TRACKS      = {
     1: "Go left",
@@ -838,6 +841,8 @@ def render_thermal(frame_values):
 def camera_loop(cam):
     """Background thread — runs detection continuously for one camera."""
     print(f"[CAM] {cam.name} detection started")
+    last_status_at = None
+    last_blocked = None
 
     while True:
         with cam.lock:
@@ -895,8 +900,12 @@ def camera_loop(cam):
                     print(f"[CAM] {cam.name} -> {'BLOCKED' if blocked else 'CLEAR'} -> "
                           f"Node {cam.node_id}; command {'sent' if sent else 'not sent'}")
 
-        # Emit camera update to dashboard
-        socketio.emit('camera_update', cam.to_dict())
+        now = time.monotonic()
+        if (last_status_at is None or blocked != last_blocked
+                or now - last_status_at >= CAMERA_STATUS_INTERVAL_SECONDS):
+            socketio.emit('camera_update', cam.to_dict())
+            last_status_at = now
+            last_blocked = blocked
 
         time.sleep(0.1)
 
@@ -1070,16 +1079,19 @@ def handle_esp32_connection(conn, addr):
     registered = False
 
     try:
-        buffer = ""
+        conn.settimeout(NODE_SOCKET_TIMEOUT_SECONDS)
+        buffer = b""
         while True:
             data = conn.recv(1024)
             if not data:
                 break
 
-            buffer += data.decode('utf-8')
-            while '\n' in buffer:
-                line, buffer = buffer.split('\n', 1)
-                line = line.strip()
+            buffer += data
+            while b'\n' in buffer:
+                line_bytes, buffer = buffer.split(b'\n', 1)
+                if len(line_bytes) > MAX_NODE_MESSAGE_BYTES:
+                    raise ValueError("Node telemetry message exceeds size limit")
+                line = line_bytes.decode('utf-8').strip()
                 if not line:
                     continue
 
@@ -1221,6 +1233,8 @@ def handle_esp32_connection(conn, addr):
                         socketio.emit('node_update', node.to_dict())
                     except ValueError:
                         print(f"[{node.name}] Unparseable: {line}")
+            if len(buffer) > MAX_NODE_MESSAGE_BYTES:
+                raise ValueError("Incomplete node telemetry message exceeds size limit")
 
     except Exception as e:
         name = node.name if node else client_ip
@@ -1564,6 +1578,17 @@ def toggle_camera_enabled(cam):
         cam.marker_error = None
     return enabled
 
+def new_preview_frames(source, frame_attribute, poll_interval):
+    previous = None
+    while True:
+        with source.lock:
+            frame = getattr(source, frame_attribute)
+        if frame and frame is not previous:
+            previous = frame
+            yield b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + frame + b'\r\n'
+        time.sleep(poll_interval)
+
+
 @app.route('/api/camera/<cam_id>/feed')
 def camera_feed(cam_id):
     """Live MJPEG feed for a specific camera — view in browser."""
@@ -1571,16 +1596,7 @@ def camera_feed(cam_id):
     if not cam:
         return "Camera not found", 404
 
-    def generate():
-        while True:
-            with cam.lock:
-                frame = cam.latest_frame
-            if frame:
-                yield (b'--frame\r\n'
-                       b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
-            time.sleep(0.1)
-
-    return Response(generate(),
+    return Response(new_preview_frames(cam, 'latest_frame', 0.1),
                     mimetype='multipart/x-mixed-replace; boundary=frame')
 
 @app.route('/api/node/<node_id>/thermal')
@@ -1602,16 +1618,7 @@ def node_thermal_feed(node_id):
     if not node:
         return "Node not found", 404
 
-    def generate():
-        while True:
-            with node.lock:
-                img = node.thermal_img
-            if img:
-                yield (b'--frame\r\n'
-                       b'Content-Type: image/jpeg\r\n\r\n' + img + b'\r\n')
-            time.sleep(0.2)
-
-    return Response(generate(),
+    return Response(new_preview_frames(node, 'thermal_img', 0.2),
                     mimetype='multipart/x-mixed-replace; boundary=frame')
 
 @app.route('/api/camera/<cam_id>/toggle', methods=['POST'])

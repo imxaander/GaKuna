@@ -23,6 +23,38 @@ class DashboardTests(unittest.TestCase):
     def setUp(self):
         self.client = server.app.test_client()
 
+    def test_preview_sends_each_published_frame_once_per_viewer(self):
+        node = server.NodeState({"id": "node_11", "name": "Test", "ip": "DHCP", "port": 5001})
+        node.thermal_img = b"first"
+        first_viewer = server.new_preview_frames(node, "thermal_img", 0.2)
+        second_viewer = server.new_preview_frames(node, "thermal_img", 0.2)
+        self.assertIn(b"first", next(first_viewer))
+        self.assertIn(b"first", next(second_viewer))
+
+        def publish_next(_interval):
+            node.thermal_img = b"second"
+
+        with patch.object(server.time, "sleep", side_effect=publish_next) as poll:
+            self.assertIn(b"second", next(first_viewer))
+            self.assertIn(b"second", next(second_viewer))
+        self.assertEqual(poll.call_count, 2)
+
+    def test_node_receiver_closes_overlong_telemetry(self):
+        for terminator in (b"", b"\n"):
+            with self.subTest(terminator=terminator):
+                conn = Mock()
+                chunks = [b"x" * 1024] * (server.MAX_NODE_MESSAGE_BYTES // 1024)
+                conn.recv.side_effect = [*chunks, b"x" + terminator]
+                with (
+                    patch.object(server, "find_node_by_ip", return_value=None),
+                    patch.object(server, "get_node") as lookup,
+                ):
+                    server.handle_esp32_connection(conn, ("127.0.0.1", 1))
+                lookup.assert_not_called()
+                conn.settimeout.assert_called_once_with(server.NODE_SOCKET_TIMEOUT_SECONDS)
+                self.assertEqual(conn.recv.call_count, len(chunks) + 1)
+                conn.close.assert_called_once()
+
     def tearDown(self):
         with closing(server.sqlite3.connect(server.DATABASE_PATH)) as database:
             with database:
