@@ -39,8 +39,10 @@ hardware checks have been completed.
 
 ## Continuation handoff
 
-- **Next without camera pictures:** design held-out experiments for thesis
-  reporting. The project owner confirmed dashboard recording and replay.
+- **Next without camera pictures:** incorporate the held-out trade-offs and
+  software latency measurements below into the thesis. Measure browser and
+  transport latency separately if needed for the study. The project owner
+  confirmed dashboard recording and replay.
   An offline check using the Flask recording endpoints and a temporary SQLite
   database verified that completed and interrupted recordings survive a fresh
   app process. Both retained their ordered frames, snapshots, results and graph
@@ -54,9 +56,14 @@ hardware checks have been completed.
   device; bench-test the supervised gate, timeout, reconnection, sign direction
   and audio with physical observation. The node firmware was compiled but its
   watchdog and physical outputs have not been verified by this work.
-- **Unity parity:** reconcile its older graph with the graph below and create
-  shared fixtures before claiming equivalent routes. Do not call the current
-  deterministic algorithm trained PPO.
+- **Unity parity:** a separate project in `UnitySimulation/` consumes the graph
+  below, 55 archived route expectations, and a separate seeded synthetic PPO
+  training bank. All 55 route expectations passed against the compiled C#
+  router, both independently and in Unity batch mode. Unity generated the
+  GraphTraining scene after license activation and a lower-memory retry.
+  A standalone Windows player completed a 4,096-step PPO smoke run and
+  exported an ONNX checkpoint. The existing Unity project is retained.
+  Full PPO training and held-out policy evaluation remain outstanding.
 
 The running dashboard is the embedded template in `GAKUNA_SERVER_V3.py`, not
 the separate dashboard template. Run server regressions with
@@ -337,6 +344,81 @@ out of five per case.
 | Unobserved stair block | 5 | 4 | 3 |
 | Stale thermal | 5 | 5 | 5 |
 | Blocked exit | 0 | 0 | 0 |
+
+### Held-out simulation suite v1
+
+The three policies and the scoring rules were frozen in commit `d584473`
+before defining these five cases. The suite varies blockage locations,
+observation errors, and temperature patterns. It includes a false-positive
+blockage report and a blocked route reported as unknown. It uses the same five
+starts per case and fixed timestamps. The cases are hand-designed and do not
+estimate performance across real incidents. Keep these fixtures fixed when
+comparing results against this run. If the results inform policy changes, use
+a fresh held-out set for the changed policies.
+
+```powershell
+python RPI_Server/simulation_evaluation.py --suite held-out |
+    Set-Content -Encoding utf8 simulation-evaluation-held-out-rerun.json
+```
+
+The [archived run](../simulation-evaluation-held-out.json) records the full
+inputs, synthetic truth, policy versions, and results. Starts reaching the
+exit out of five per case:
+
+| Scenario | Hazard-aware | Static signage | Shortest path |
+| --- | ---: | ---: | ---: |
+| Middle and right stairs blocked | 5 | 3 | 5 |
+| Right upper approach blocked and unobserved | 5 | 4 | 4 |
+| Mixed heat on right with stale thermal reading | 5 | 5 | 5 |
+| False blockage report on middle stairs | 5 | 5 | 5 |
+| Right stairs blocked, left warm, middle unknown | 5 | 4 | 5 |
+| **Total** | **25** | **21** | **24** |
+
+All five failures to reach the exit came from selected blocked routes. Static
+signage selected four and shortest path selected one. No policy returned an
+empty route or produced a loop. Shortest path selected the blocked right upper
+approach for `node_23` when that segment was reported as unknown.
+
+For the 24 starts that both shortest path and hazard-aware routing completed,
+23 had identical routes. In the mixed-heat case, hazard-aware routing added
+11.00 drawing units for `node_23` and reduced its estimated heat proxy from
+9.04 to 2.82. Averaged over all 24 matched starts, the difference was +0.46
+drawing units and −0.26 heat-proxy units.
+
+For the 21 starts that both static signage and hazard-aware routing completed,
+hazard-aware routes were 2.27 drawing units longer on average. Four matched
+pairs had incomplete heat coverage. Across the remaining 17 pairs, the mean
+heat proxy was 1.28 for hazard-aware routing and 1.65 for static signage. The
+coverage filter limits that comparison to those 17 starts. These fixed
+simulations provide no estimate of occupant travel time, camera recognition
+or physical sign response.
+
+### Offline software latency
+
+The [recorded run](../simulation-latency.json) used Windows 11, a 20-logical-CPU
+Intel host, and Python 3.12.10. Each measurement had 100 warmup calls followed
+by 1,000 timed calls, cycling through the same five held-out snapshots. The
+runner checked both code paths against the archived route results before timing.
+The 95th percentile uses the nearest-rank method.
+
+| Measured path | Median | 95th percentile |
+| --- | ---: | ---: |
+| Routing function, including heatmap calculation | 2.37 ms | 5.73 ms |
+| Flask test client, including request handling and response serialization | 5.94 ms | 10.61 ms |
+
+Run from the repository root with the server requirements installed. This
+reference run used one OpenBLAS thread after a startup allocation failure.
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = '1'
+python RPI_Server/simulation_latency.py simulation-evaluation-held-out.json |
+    Set-Content -Encoding utf8 simulation-latency-rerun.json
+```
+
+These are host-specific software timings. Browser debounce, network
+transport, Raspberry Pi performance and physical sign response require
+separate measurements. The test client uses a temporary SQLite database and
+does not start device listeners.
 
 Train PPO only if time permits; otherwise report the controller honestly as a
 deterministic baseline and do not imply the results came from a trained model.
