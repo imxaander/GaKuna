@@ -28,7 +28,7 @@ const char* SSID          = GAKUNA_WIFI_SSID;
 const char* PASSWORD      = GAKUNA_WIFI_PASSWORD;
 const char* STREAM_HOST   = "192.168.7.54";
 const uint16_t STREAM_PORT = 8081;
-const char* CAMERA_ID     = "cam_1"; // Must match an ID in the server camera registry
+const char* CAMERA_ID     = "cam_5"; // Must match an ID in the server camera registry
 
 // ─── WEB SERVER ───────────────────────────────
 WebServer server(80);

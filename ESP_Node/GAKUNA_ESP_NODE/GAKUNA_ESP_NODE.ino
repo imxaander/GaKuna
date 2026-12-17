@@ -39,7 +39,7 @@ const char* SSID        = GAKUNA_WIFI_SSID;
 const char* PASSWORD    = GAKUNA_WIFI_PASSWORD;
 const char* PI_IP       = "192.168.7.54";
 const int   PI_PORT     = 5001;   // Must match ESP32_SERVER_PORT in server.py
-const char* NODE_ID     = "node_11"; // Set to this board's ID in the server node registry before flashing
+const char* NODE_ID     = "node_21"; // Set to this board's ID in the server node registry before flashing
 const char* FIRMWARE_VERSION = "1.4.1-test";
 
 // ─── OBJECTS ──────────────────────────────────
