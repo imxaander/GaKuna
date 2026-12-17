@@ -1,14 +1,14 @@
 # Dynamic evacuation prototype plan
 
 This is a research prototype, not validated evacuation guidance. Do not describe
-the deterministic controller below as trained PPO. Existing automatic sign
-commands are separate and do not implement this plan.
+the deterministic controller below as trained PPO. Only the supervised live
+controller can send automatic directions. Hardware control defaults to off.
 
 ## Implementation batches
 
 1. **Routing core:** versioned graph, timestamped hazard snapshots, deterministic
    all-node routing, and focused regression tests. Started as a standalone
-   module; it does not yet change the running system.
+   module. It now feeds both simulated and live dashboard estimates.
 2. **Dashboard integration:** the embedded production dashboard now consumes
    the shared graph and offers display-only simulated inputs and route
    visualization. The separate dashboard template remains divergent and is
@@ -22,17 +22,19 @@ commands are separate and do not implement this plan.
    separate worker and reports fresh matches without changing device commands.
    The display-only synthetic camera pipeline maps observations to segments,
    fuses overlapping cameras and visualizes approximate blockage/FIRE-image
-   markers on the 3D schematic. Real reference pictures, recognition
-   evaluation, camera-to-segment calibration, and live integration remain.
-5. **Supervised device testing:** a per-node test gate and heartbeat watchdog
-   are implemented in the server and updated node firmware. Existing automatic
-   rules run only during an armed test; firmware reports its requested state,
-   not verified physical outputs. Hardware testing, physical sign mapping,
-   route-to-sign control and evaluation of the watchdog remain outstanding.
+   markers on the 3D schematic. The live endpoint now accepts calibrated
+   printed detections using the same fusion rules. Real reference pictures,
+   measured coverage and recognition evaluation remain. See [setup](CALIBRATION.md).
+5. **Supervised device testing:** a system-wide switch gates live automatic
+   routing and manual overrides. The main switch pauses imaging and outputs
+   independently of hardware permission. Protocol 3 implements a per-connection
+   handshake, command acknowledgments and a heartbeat watchdog. Physical
+   output checks and measured watchdog timing remain outstanding.
 6. **Thesis evaluation:** simulation timeline recording, SQLite storage, JSON
    export, and replay are implemented. The offline simulation benchmark compares
-   deterministic routing with two baselines. Held-out experiments, shared Unity
-   replay fixtures, latency and detection accuracy measurements remain outstanding.
+   deterministic routing with two baselines. Held-out deterministic experiments,
+   Unity route fixtures and offline latency measurements are available.
+   Hardware timings and real-photo accuracy measurements remain outstanding.
 
 Do not treat later batches as implemented until their acceptance tests and
 hardware checks have been completed.
@@ -50,7 +52,7 @@ hardware checks have been completed.
   stayed incomplete. The initial offline comparison results are below.
 - **When reference pictures are available:** collect labeled photos across
   distances, angles, lighting and occlusion; evaluate the matcher, calibrate
-  each camera's segment coverage, and only then plan live camera integration.
+  each camera's segment coverage, then verify the live display against known scenes.
   Synthetic observations are not evidence of live recognition performance.
 - **Hardware:** flash the updated node sketch only after configuring each
   device; bench-test the supervised gate, timeout, reconnection, sign direction
@@ -63,14 +65,14 @@ hardware checks have been completed.
   GraphTraining scene after license activation and a lower-memory retry.
   A standalone Windows player completed a 4,096-step PPO smoke run and
   exported an ONNX checkpoint. The existing Unity project is retained.
-  Full PPO training and held-out policy evaluation remain outstanding.
+  The full run and held-out comparison are documented below. The six PPO
+  loops warrant further study before considering any change to the baseline.
 
 The running dashboard is the embedded template in `GAKUNA_SERVER_V3.py`, not
 the separate dashboard template. Run server regressions with
 `python -m unittest discover -s RPI_Server/tests -q`. The dashboard and device
-controls are unauthenticated; use a trusted test network. Do not connect
-prototype route or replay results to physical controls without a separate,
-explicitly supervised design and validation.
+controls are unauthenticated. Use a trusted isolated test network. Simulation
+and replay remain display-only. Keep hardware disabled during calibration.
 
 ## Confirmed scope
 
@@ -117,8 +119,8 @@ wins, and CLEAR requires fresh CLEAR from every simulated camera covering the
 segment. Stale, missing, future-dated, unconfigured or ambiguous inputs remain
 unknown. An unmapped FIRE or BLOCKAGE prevents clear results for that camera.
 Synthetic marker positions are approximate segment midpoints, or stair
-endpoints on each visible floor, not object coordinates. This is not connected
-to real camera detections or live routing. A camera image does not by itself
+endpoints on each visible floor, not object coordinates. Configured live
+printed detections use the same display convention. A camera image does not by itself
 establish an object's world coordinates or prove an unseen segment is clear.
 
 ## Simulation scenario recording
@@ -145,10 +147,10 @@ validated safety or measured human outcomes.
 
 The routing core implements this specification in `routing.py` using
 `static/building_graph.json`. The production dashboard can request routes from
-simulated inputs or server-collected live readings; neither controls physical
-devices. Its defaults are
+simulated inputs or server-collected live readings. The supervised hardware
+worker uses only the latter, independently of the selected view. Its defaults are
 not measured distances, scientifically calibrated fire thresholds, or proof
-of safe passage. Unity parity is not yet verified.
+of safe passage. The 55 archived Unity route checks passed.
 Both implementations must use the same graph, snapshot, parameters and rounding
 rules, and be checked against shared test fixtures before claiming 1:1 results.
 
@@ -271,20 +273,24 @@ edge state and cost, route, decision, and algorithm/parameter version. Do not cl
 estimated hotspot is the actual location of a fire. The graph omits occupant
 congestion, smoke, and fire propagation unless explicitly modeled later.
 
-## Later physical test mode
+## Supervised hardware control
 
 Physical actuation is permitted only in an explicitly enabled, supervised
-test. The current gate controls the existing temperature and camera commands;
-it does not yet integrate the route algorithm as a controller. Calibrate LEFT
-and RIGHT for each sign, including stairs.
-The floor-plan document does not provide complete physical sign orientations.
+test. The server uses the live deterministic route and
+[the supplied directions](sign_directions.json) for Auto. Verify all
+ten orientations on the bench. Node 22 points left to node 23 and right to
+node 21. The temporary middle-stair mapping pairs the red cross with “Go down”
+(track 4). Keep this separate from the no-route STOP instruction (track 3).
+The ground-floor middle landing lies outside both downstairs sensors' six-unit
+interpolation radius. Routes through it are provisional and cannot activate
+that mapping with the current graph. Do not infer coverage from the marker alone.
 
 The updated node firmware has a five-second heartbeat timeout that requests
 STOP and attempts to play the existing STOP track. It must be flashed and
 bench-tested; neither its software state report nor a successful network send
-proves that the hardware changed state. The server reports disconnections,
-requires explicit re-enabling after failure and rejects actuation for old
-firmware or before an arm acknowledgement. This is a demonstration fallback,
+proves that the hardware changed state. The server clears overrides on disconnect.
+While globally enabled, compatible nodes can rejoin Auto after fresh telemetry
+and a new arm acknowledgment. This is a demonstration fallback,
 not a validated real-emergency instruction. Hardware, timing, power and output
 failure behavior remain unverified.
 
@@ -392,6 +398,34 @@ heat proxy was 1.28 for hazard-aware routing and 1.65 for static signage. The
 coverage filter limits that comparison to those 17 starts. These fixed
 simulations provide no estimate of occupant travel time, camera recognition
 or physical sign response.
+
+### PPO comparison on the same held-out archive
+
+The existing standalone Windows training player ran the 100,000-step PPO
+configuration with seed 41209 and time scale 30. ML-Agents exported its last
+[checkpoint](../UnitySimulation/Artifacts/GaKunaGraphRouting-100k.onnx)
+at step 100,002. The 240 training cases match the current training bank
+apart from extra visualization metadata. The dashboard continues to use the
+deterministic router. The visual Unity demo retains its smoke checkpoint.
+
+The [offline evaluator](../UnitySimulation/evaluate_policy.py) used deterministic
+ONNX actions on all five starts in each of the five frozen cases. It mirrored
+Unity's observation order, masking and termination rules. These are Python
+inference results. The final checkpoint has not been tested inside Unity.
+
+| Policy | Exits out of 25 | Loops | Blocked choices | Stops |
+| --- | ---: | ---: | ---: | ---: |
+| Hazard-aware | 25 | 0 | 0 | 0 |
+| Shortest path | 24 | 0 | 1 | 0 |
+| Static signage | 21 | 0 | 4 | 0 |
+| [PPO full run](../UnitySimulation/Artifacts/ppo-held-out.json) | 19 | 6 | 0 | 0 |
+| [PPO smoke run](../UnitySimulation/Artifacts/smoke-evaluation.json) | 10 | 0 | 0 | 15 |
+
+All six loops occurred on the upper floor. In both the middle-and-right
+stair blockage and false middle blockage cases, each upper-floor start
+reached node 22, went to the middle stair landing and returned to node 22.
+The other three cases completed from all starts. These results cover one
+seed and five synthetic scenarios. They provide no physical safety estimate.
 
 ### Offline software latency
 

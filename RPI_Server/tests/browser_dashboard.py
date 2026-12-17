@@ -1,0 +1,252 @@
+"""Offline dashboard checks with synthetic devices and a loopback HTTP server."""
+import os
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import time
+from unittest.mock import Mock
+from urllib.parse import urlsplit
+
+from playwright.sync_api import sync_playwright, expect
+
+
+def check_streams(browser, server, jpeg):
+    """Exercise real concurrent MJPEG connections with visually distinct frames."""
+    from werkzeug.serving import make_server, WSGIRequestHandler
+
+    class QuietHandler(WSGIRequestHandler):
+        def log_request(self, *args, **kwargs):
+            pass
+
+    cameras = server.camera_snapshot()
+    white = server.np.full((240, 320, 3), 255, server.np.uint8)
+    annotated = server.cv2.imencode(".jpg", white)[1].tobytes()
+    stop = threading.Event()
+
+    def publish():
+        while not stop.is_set():
+            for camera in cameras:
+                with camera.lock:
+                    camera.enabled = True
+                    camera.last_seen_epoch = camera.raw_seen = time.time()
+                    camera.latest_frame = memoryview(annotated).tobytes()
+                    camera.raw_frame = memoryview(jpeg).tobytes()
+            stop.wait(.1)
+
+    http = make_server("127.0.0.1", 0, server.app, threaded=True, request_handler=QuietHandler)
+    page = browser.new_page()
+    page.set_default_timeout(7000)
+    threading.Thread(target=publish, daemon=True).start()
+    threading.Thread(target=http.serve_forever, daemon=True).start()
+    try:
+        page.goto(f"http://127.0.0.1:{http.server_port}/", wait_until="domcontentloaded")
+        expect(page.locator(".camera-card")).to_have_count(5)
+        expect(page.locator(".camera-feed[src]")).to_have_count(0)
+        page.locator(".tab-btn").nth(2).click()
+        for mode in ("live", "raw", "live", "raw"):
+            page.locator(f'.camera-card [data-mode="{mode}"]').evaluate_all(
+                "buttons => buttons.forEach(b => b.click())")
+            page.wait_for_function("""raw => {
+                const ctx = document.createElement('canvas').getContext('2d');
+                return Array.from(document.querySelectorAll('.camera-feed')).every(img => {
+                    if (!img.naturalWidth) return false;
+                    ctx.drawImage(img, 0, 0, 1, 1);
+                    return (ctx.getImageData(0,0,1,1).data[0] < 100) === raw;
+                });
+            }""", arg=mode == "raw")
+        with page.expect_download() as download:
+            page.locator(".camera-card [data-snapshot]").first.click()
+        assert download.value.path().read_bytes() == jpeg
+        page.locator(".tab-btn").first.click()
+        expect(page.locator(".camera-feed[src]")).to_have_count(0)
+    finally:
+        page.close()
+        http.shutdown()
+        http.server_close()
+        stop.set()
+
+
+def run():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import GAKUNA_SERVER_V3 as server
+
+    client = server.app.test_client()
+    cam = server.camera_snapshot()[0]
+    cam.enabled = True
+    server.MARKER_RECOGNIZER = Mock()
+    server.CAMERA_REGIONS = {cam.id: [{"segment": "floor2_left_stairs|node_21",
+                                      "polygon": [[0, 0], [1, 0], [1, 1], [0, 1]]}]}
+    detections = [{"class": "BLOCKAGE", "polygon": [[.1, .1], [.4, .1], [.4, .4], [.1, .4]]}]
+    cam.marker_detections = detections
+    errors = []
+    # Four distinct corners expose clipping on either axis in the rendered preview.
+    frame = server.np.zeros((240, 320, 3), dtype=server.np.uint8)
+    colors = [(0, 0, 255), (0, 255, 0), (255, 0, 0), (0, 255, 255)]
+    for (x, y), color in zip([(0, 0), (296, 0), (0, 216), (296, 216)], colors):
+        frame[y:y+24, x:x+24] = color
+    jpeg = server.cv2.imencode(".jpg", frame)[1].tobytes()
+
+    def check_corners(preview):
+        expect(preview).to_be_visible()
+        pixels = server.cv2.imdecode(server.np.frombuffer(preview.screenshot(), server.np.uint8), 1)
+        for color in colors:
+            mask = server.np.max(abs(pixels.astype(int) - color), axis=2) < 25
+            assert mask.sum() > 30, f"Missing camera corner {color} in {pixels.shape}"
+
+    def respond(route):
+        url = urlsplit(route.request.url)
+        if url.hostname == "dashboard.test" and url.path in ("/api/hardware-control", "/api/system-power") and route.request.method == "POST":
+            with client.post(url.path, json=route.request.post_data_json) as response:
+                return route.fulfill(status=response.status_code, json=response.get_json())
+        if url.hostname != "dashboard.test" or route.request.method != "GET":
+            errors.append(route.request.url)
+            return route.abort()
+        if url.path == "/static/socketio.min.js":
+            return route.fulfill(content_type="application/javascript", body="""
+                window.sent = [];
+                window.io = () => ({connected:true, on(){}, timeout(){return this},
+                  emit(event, data, done) {
+                    window.sent.push({event, data});
+                    done(null, {results:{[data.node_id]:true}});
+                  }});
+            """)
+        if url.path.startswith("/api/camera/") and url.path.endswith("/feed"):
+            return route.fulfill(content_type="image/jpeg", body=jpeg)
+        if url.path.endswith("/feed"):
+            # A real MJPEG endpoint never completes and no devices run in this test.
+            return route.fulfill(status=204)
+        if url.path.endswith("/snapshot"):
+            cam.raw_frame, cam.raw_seen = jpeg, time.time()
+            with client.get(url.path) as response:
+                return route.fulfill(headers=dict(response.headers), body=response.data)
+        if url.path == "/api/prototype/live-routes":
+            cam.marker_last_epoch = time.time()
+        with client.get(url.path) as response:
+            route.fulfill(status=response.status_code, content_type=response.content_type,
+                          body=response.get_data())
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="chrome", headless=True, args=["--disable-gpu"])
+        page = browser.new_page()
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", respond)
+        page.goto("http://dashboard.test/")
+        page.set_default_timeout(5000)
+        expect(page.locator("#selected-test-toggle")).to_have_count(0)
+        expect(page.locator("#selected-auto")).to_be_disabled()
+        power = page.locator("#system-switch")
+        expect(power).to_have_attribute("aria-checked", "true")
+        power.click()
+        expect(power).to_have_attribute("aria-checked", "false")
+        expect(page.locator("#selected-media-placeholder")).to_contain_text("Imaging paused")
+        expect(page.locator("#building-live-route")).to_be_disabled()
+        power.click()
+        expect(power).to_have_attribute("aria-checked", "true")
+        expect(page.locator("#building-live-route")).to_be_enabled()
+        assert cam.marker_detections is None
+        cam.marker_detections = detections  # New observation after resuming.
+        page.on("dialog", lambda dialog: dialog.accept())
+        page.locator(".tab-btn").last.click()
+        page.evaluate("renderHardwareSwitch()")
+        page.locator("#hardware-switch").click()
+        expect(page.locator("#hardware-status")).to_contain_text("On")
+        page.locator(".tab-btn").first.click()
+        page.evaluate("""() => {
+            const node = overviewNodes.node_11;
+            updateNodeCard({...node, connected:true, stale:false, last_seen_age_seconds:0,
+              control_protocol:3, system_on:true, test_mode:'active', reported_armed:true, reported_sign:'STOP',
+              current_sign:'STOP', decision:'Uncertain route', sign_acknowledged:true, audio_ready:true});
+        }""")
+        expect(page.locator("#selected-mode")).to_contain_text("Auto")
+        page.locator("#selected-node-controls .btn-left").click()
+        page.evaluate("""updateNodeCard({...overviewNodes.node_11, override:true, reported_sign:'LEFT',
+                       current_sign:'LEFT', decision:'Manual override'})""")
+        expect(page.locator("#selected-auto")).to_have_text("Return to Auto")
+        page.locator("#selected-node-controls .selected-audio-tracks button").first.click()
+        expect(page.locator("#selected-mode")).to_contain_text("Manual override")
+        page.locator("#selected-auto").click()
+        assert page.evaluate("sent.map(item => item.event)") == ["send_command", "play_sound", "clear_override"]
+        page.locator(".tab-btn").last.click()
+        page.locator("#hardware-switch").click()
+        expect(page.locator("#hardware-status")).to_contain_text("Off")
+        page.locator(".tab-btn").first.click()
+        expect(page.locator("#selected-auto")).to_be_disabled()
+        directions = {
+            21: ("node_22", "floor2_left_stairs"),
+            22: ("node_23", "node_21"),
+            23: ("floor2_right_stairs", "node_22"),
+            11: ("floor1_hall_mid", "floor1_left_stairs"),
+            12: ("floor1_right_stairs", "floor1_hall_mid"),
+        }
+        for number, hops in directions.items():
+            for track, hop in enumerate(hops, 1):
+                state = page.evaluate("""([node, next]) => [
+                    buildingSignState(node, true, {status:'prototype', points:[node, next]}),
+                    SIGN_PREVIEW_MAP[node][next].track
+                ]""", [f"node_{number}", hop])
+                assert state == ["LEFT" if track == 1 else "RIGHT", track], state
+        for status, expected, message in [
+                ("prototype", "CROSS", "Go down"),
+                ("provisional", None, "Direction withheld"),
+                ("no_route", "STOP", "Do not proceed here")]:
+            state, text = page.evaluate("""status => {
+                const route = {status, points: status === 'no_route' ? [] : ['node_22', 'floor2_mid_stairs']};
+                return [buildingSignState('node_22', true, route), signPreviewText('node_22', route)];
+            }""", status)
+            assert state == expected and message in text, (state, text)
+        for width in (1440, 1024, 390):
+            page.set_viewport_size({"width": width, "height": 900})
+            for number in (21, 22, 23, 11, 12):
+                card = page.locator(f'[data-model-node-id="node_{number}"]')
+                card.click(timeout=3000)
+                expect(card).to_have_attribute("aria-pressed", "true", timeout=2000)
+                expect(page.locator("#selected-node-name")).to_contain_text(str(number))
+                labels = page.evaluate("points => points.map(destinationLabel)", directions[number])
+                expect(page.locator("#selected-direction-guide")).to_have_text(f"← {labels[0]} · {labels[1]} →")
+                assert card.evaluate("el => el.scrollWidth <= el.clientWidth"), width
+            positions = page.locator(".model-node-pick").evaluate_all(
+                "cards => cards.map(el => [el.offsetLeft, el.offsetTop])")
+            (a, b, c, d, e) = positions
+            assert a[0] == d[0] < b[0] < c[0] == e[0], positions
+            assert a[1] == b[1] == c[1] < d[1] == e[1], positions
+        expect(page.locator("#selected-node-controls")).to_be_visible()
+        assert page.evaluate("lastSeenText({last_seen_age_seconds:300,__receivedAt:Date.now()})") == "5 mins ago"
+        page.locator("#building-live-route").check()
+        expect(page.locator("#live-routing-status")).to_contain_text("1 printed", timeout=4000)
+        expect(page.locator("#route-sign-preview")).to_contain_text("Direction withheld")
+        page.locator("#building-live-route").uncheck()
+        expect(page.locator("#route-sign-preview")).to_be_hidden()
+        for width in (1440, 1024, 390):
+            page.set_viewport_size({"width": width, "height": 900})
+            page.evaluate("""cam => {
+                updateCameraCard({...cam, stale:false, last_seen_age_seconds:0});
+                selectOverviewNode(cam.node_id);
+            }""", cam.to_dict())
+            page.locator('[data-media="camera"]').click()
+            def check_tools(selector, image):
+                tools = page.locator(selector)
+                tools.locator('[data-mode="raw"]').click()
+                expect(image).to_have_attribute("src", f"/api/camera/{cam.id}/feed?raw=1")
+                check_corners(image)
+                tools.locator('[data-mode="live"]').click()
+                expect(image).to_have_attribute("src", f"/api/camera/{cam.id}/feed")
+                with page.expect_download() as download:
+                    tools.locator("[data-snapshot]").click()
+                assert download.value.suggested_filename.startswith(cam.id + "_")
+                assert download.value.path().read_bytes() == jpeg
+            check_tools("#selected-camera-tools", page.locator("#selected-camera-feed"))
+            page.locator(".tab-btn").nth(2).evaluate("button => button.click()")
+            check_tools("#cam-card-" + cam.id + " .camera-tools", page.locator("#feed-" + cam.id))
+            page.locator(".tab-btn").first.evaluate("button => button.click()")
+        assert not errors, errors
+        page.close()
+        check_streams(browser, server, jpeg)
+        browser.close()
+        print("Dashboard checks passed at 1440, 1024 and 390 pixels")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as directory:
+        os.environ["GAKUNA_DATABASE_PATH"] = str(Path(directory) / "test.db")
+        run()

@@ -350,6 +350,7 @@ const GakunaLive = (() => {
     const status = document.getElementById('live-routing-status');
     let result = null;
     let expiresAt = 0;
+    let expiryTimer;
     let revision = 0;
     let timer;
     let controller;
@@ -375,15 +376,29 @@ const GakunaLive = (() => {
         if (!response.ok) throw new Error(`Server error (${response.status}).`);
         const data = await response.json();
         if (data.graph_version !== graph.version || data.source !== 'live' ||
-            !data.routes || !data.heatmap || !Number.isFinite(data.valid_for_seconds)) {
+            !data.routes || !data.edges || !data.heatmap || !Number.isFinite(data.valid_for_seconds)) {
           throw new Error('Unexpected live routing response or graph version.');
         }
         if (currentRevision !== revision || !isActive()) return;
         const remaining = data.valid_for_seconds * 1000 - (performance.now() - started);
         result = remaining > 0 ? data : null;
         expiresAt = performance.now() + Math.max(0, remaining);
+        clearTimeout(expiryTimer);
+        if (result) {
+          expiryTimer = setTimeout(() => {
+            if (currentRevision !== revision || !isActive()) return;
+            current();
+            onChange();
+          }, Math.ceil(remaining) + 1);
+        }
+        const mapped = data.live_markers;
+        const coverage = Object.keys(mapped?.segments || {}).length;
+        const unknown = Object.values(data.edges).filter(edge => edge.state === 'unknown').length;
+        const summary = coverage
+          ? `${coverage} mapped segments, ${mapped.markers.length} printed matches, ${mapped.unmapped.length} unmapped, ${unknown} segments unknown overall.`
+          : 'No calibrated cameras. All segments unknown.';
         status.textContent = result
-          ? 'Live estimate updated. Segment accessibility is unknown; no device commands sent.'
+          ? `Live estimate. ${summary} Display only.`
           : 'Live estimate expired; waiting for fresh data.';
         onChange();
       } catch (error) {
@@ -402,6 +417,7 @@ const GakunaLive = (() => {
     function refresh() {
       revision += 1;
       clearTimeout(timer);
+      clearTimeout(expiryTimer);
       if (controller) controller.abort();
       result = null;
       if (isActive()) {

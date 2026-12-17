@@ -23,6 +23,127 @@ class DashboardTests(unittest.TestCase):
     def setUp(self):
         self.client = server.app.test_client()
 
+    def test_clean_camera_download_and_stream(self):
+        cam = server.CameraState(dict(id="cam_1", name="Test", url="", node_id="node_11", enabled=True))
+        jpeg = server.cv2.imencode(".jpg", server.np.zeros((32, 32, 3), server.np.uint8))[1].tobytes()
+        cam.tcp_frame, cam.tcp_seen, cam.tcp_sequence = jpeg, time.time(), 1
+        cam.latest_frame = b"annotated"
+        url = "/api/camera/cam_1/snapshot"
+        with patch.object(server, "cameras", {cam.id: cam}), patch.object(server, "system_enabled", True):
+            self.assertEqual(self.client.get(url).status_code, 503)
+            server.fetch_tcp_frame(cam)
+            response = self.client.get(url)
+            self.assertEqual(response.data, jpeg)
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+            with self.client.get("/api/camera/cam_1/feed?raw=1") as stream:
+                self.assertIn(jpeg, next(iter(stream.response)))
+            cam.enabled = False
+            self.assertEqual(self.client.get(url).status_code, 503)
+            cam.enabled = True
+            with patch.object(server, "system_enabled", False):
+                self.assertEqual(self.client.get(url).status_code, 503)
+            cam.raw_seen -= 6
+            self.assertEqual(self.client.get(url).status_code, 503)
+
+    def test_main_switch_clears_outputs_images_and_overrides(self):
+        node = server.NodeState(dict(id="node_11", name="Test", ip="DHCP", port=5001))
+        node.conn, node.connected, node.override = Mock(), True, True
+        node.thermal_img, node.route_thermal = b"thermal", 32
+        node.test_mode, node.control_protocol, node.system_on = "active", 3, True
+        node.reported_armed, node.last_seen_epoch = True, time.time()
+        cam = server.CameraState(dict(id="cam_1", name="Test", url="", node_id=node.id, enabled=True))
+        stream = Mock()
+        cam.stream_connections.add(stream)
+        cam.latest_frame = cam.tcp_frame = b"old"
+        cam.marker_detections = [{"class": "BLOCKAGE"}]
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(server, "DATABASE_PATH", str(Path(directory) / "system.db")), \
+                patch.object(server, "system_enabled", True), patch.object(server, "hardware_enabled", True), \
+                patch.object(server, "nodes", {node.id: node}), patch.object(server, "cameras", {cam.id: cam}), \
+                patch.object(server.socketio, "emit"):
+            self.assertTrue(server.system_setting())
+            response = self.client.post("/api/system-power", json={"enabled": False})
+            self.assertFalse(response.get_json()["enabled"])
+            self.assertFalse(server.system_setting())
+            node.conn.sendall.assert_called_once_with(b"SYSTEM_OFF\n")
+            stream.sendall.assert_called_once_with(b"0")
+            self.assertFalse(node.override)
+            self.assertFalse(node.send_command("LEFT"))
+            self.assertFalse(node.send_sound(1))
+            self.assertIsNone(cam.latest_frame)
+            self.assertIsNone(cam.tcp_frame)
+            self.assertIsNone(cam.marker_detections)
+            self.assertIsNone(node.thermal_img)
+            self.assertIsNone(node.route_thermal)
+            self.assertEqual(self.client.get("/api/prototype/live-routes").status_code, 503)
+            self.assertEqual(self.client.post("/api/hardware-control", json={"enabled": True}).status_code, 409)
+            with patch.object(server, "live_route_estimate") as estimate:
+                server.control_cycle()
+                estimate.assert_not_called()
+            self.client.post("/api/system-power", json={"enabled": True})
+            self.assertTrue(server.system_setting())
+            stream.sendall.assert_called_with(b"1")
+            node.conn.sendall.assert_called_with(b"SYSTEM_ON\n")
+            self.assertFalse(node.ready())
+            self.assertEqual(node.test_mode, "disabled")
+            self.assertIsNone(cam.latest_frame)
+
+    @patch.object(server, "system_enabled", False)
+    def test_paused_camera_receives_state_and_can_resume_on_same_connection(self):
+        cam = server.CameraState(dict(id="cam_1", name="Test", url="", node_id="node_11", enabled=True))
+        pi, device = socket.socketpair()
+        device.settimeout(3)
+        with patch.object(server, "get_camera", return_value=cam):
+            worker = threading.Thread(target=server.handle_camera_stream, args=(pi, ("127.0.0.1", 1)))
+            worker.start()
+            try:
+                device.sendall(b"\x05cam_1")
+                self.assertEqual(device.recv(1), b"0")
+                device.sendall(bytes(4))  # Keepalive while paused
+                server.system_enabled = True
+                with cam.lock:
+                    server.sync_camera_power(cam)
+                self.assertEqual(device.recv(1), b"1")
+                device.sendall((3).to_bytes(4, "little") + b"new")
+            finally:
+                device.close()
+                worker.join(timeout=3)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(cam.tcp_frame, b"new")
+        self.assertFalse(cam.stream_connections)
+
+    @patch.object(server, "system_enabled", False)
+    def test_main_off_skips_camera_processing_and_new_node_thermal(self):
+        cam = server.CameraState(dict(id="cam_1", name="Test", url="http://unused", node_id="node_11", enabled=True))
+        cam.marker_frame = cam.tcp_frame = b"ignored"
+        cam.tcp_seen = cam.marker_frame_epoch = time.time()
+        cam.marker_sequence = cam.tcp_sequence = 1
+        recognizer = Mock()
+        with patch.object(server.cv2, "imdecode") as decode, patch.object(server, "detect_blockage") as detect, \
+                patch.object(server.urllib.request, "urlopen") as fetch, \
+                patch.object(server.time, "sleep", side_effect=RuntimeError("end")):
+            self.assertEqual(server.fetch_tcp_frame(cam), (None, None))
+            self.assertIsNone(server.fetch_frame(cam.url))
+            server.process_printed_marker_frame(cam, recognizer)
+            with self.assertRaisesRegex(RuntimeError, "end"):
+                server.camera_loop(cam)
+            decode.assert_not_called()
+            detect.assert_not_called()
+            fetch.assert_not_called()
+            recognizer.detect.assert_not_called()
+        node = server.NodeState(dict(id="node_11", name="Test", ip="DHCP", port=5001))
+        conn = Mock()
+        report = dict(node_id=node.id, control_protocol=3, system_on=True, control_armed=False,
+                      control_sign="STOP", sign_ack=0, sound_ack=0, audio_ready=True,
+                      thermal=30, thermal_frame=[30] * 768)
+        conn.recv.side_effect = [(json.dumps(report) + "\n").encode(), b""]
+        with patch.object(server, "get_node", return_value=node), patch.object(server, "render_thermal") as render, \
+                patch.object(server.socketio, "emit"):
+            server.handle_esp32_connection(conn, ("127.0.0.1", 1))
+            render.assert_not_called()
+            conn.sendall.assert_called_once_with(b"SYSTEM_OFF\n")
+            self.assertIsNone(node.route_thermal)
+
     def test_preview_sends_each_published_frame_once_per_viewer(self):
         node = server.NodeState({"id": "node_11", "name": "Test", "ip": "DHCP", "port": 5001})
         node.thermal_img = b"first"
@@ -257,6 +378,106 @@ class DashboardTests(unittest.TestCase):
         state["camera_observations"][0]["detections"] = [None]
         self.assertEqual(self.client.post("/api/prototype/simulated-routes", json=state).status_code, 400)
 
+    def test_preview_map_rejects_disconnected_or_conflicting_signs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "signs.json"
+            for destination, track in [("node_23", 1), ("node_22", 2), ("node_22", 3)]:
+                path.write_text(json.dumps({"node_21": {destination: {"arrow": "LEFT", "track": track}}}))
+                with self.assertRaises(ValueError):
+                    server.load_sign_map(path)
+            mapping = {"node_21": {"node_22": {"arrow": "LEFT", "track": 1}}}
+            path.write_text(json.dumps(mapping))
+            self.assertEqual(server.load_sign_map(path), mapping)
+
+    def test_live_marker_reroutes_display_only_and_expires(self):
+        edge = "floor2_left_stairs|node_21"
+        cam = server.CameraState({"id": "cam_test", "name": "Test", "url": "",
+                                  "node_id": "node_21", "enabled": True})
+        regions = {cam.id: [{"segment": edge, "polygon": [[0, 0], [1, 0], [1, 1], [0, 1]]}]}
+        cam.marker_detections = [{"class": "BLOCKAGE", "polygon": [[.1,.1],[.4,.1],[.4,.4],[.1,.4]]}]
+        cam.marker_last_epoch = 95.5
+        with patch.object(server, "CAMERA_REGIONS", regions), \
+                patch.object(server, "MARKER_RECOGNIZER", Mock()), \
+                patch.object(server, "camera_snapshot", return_value=[cam]), \
+                patch.object(server.time, "time", return_value=100), \
+                patch.object(server.NodeState, "send_command") as sign, \
+                patch.object(server.NodeState, "send_sound") as sound:
+            def request_route():
+                return self.client.get("/api/prototype/live-routes").get_json()
+
+            data = request_route()
+            self.assertEqual(data["edges"][edge]["state"], "blocked")
+            self.assertEqual(data["valid_for_seconds"], .5)
+            self.assertEqual(data["live_markers"]["markers"][0]["camera_id"], cam.id)
+            self.assertNotIn("floor2_left_stairs", data["routes"]["node_21"]["points"])
+            for timestamp, enabled, error in [(94, True, None), (101, True, None),
+                                               (99, False, None), (99, True, "error")]:
+                cam.marker_last_epoch, cam.enabled, cam.marker_error = timestamp, enabled, error
+                data = request_route()
+                self.assertEqual(data["edges"][edge]["state"], "unknown")
+                self.assertEqual(data["live_markers"]["markers"], [])
+            sign.assert_not_called()
+            sound.assert_not_called()
+
+    def test_overlay_with_reference_folders_and_expiring_matches(self):
+        cam = server.CameraState(dict(id="test", name="Test", node_id="node_11", enabled=True, url=""))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "FIRE").mkdir()
+            self.assertEqual(server.reference_config(root)[1], [])
+            with patch.object(server, "MARKER_RECOGNIZER", None):
+                rows = server.marker_overlay_rows(cam, True, 100)
+                self.assertEqual(rows[0][0], "Blockage: possible")
+                self.assertEqual(rows[2][0], "Fire print: no reference")
+            image = server.np.random.default_rng(42).integers(0, 256, (150, 130), dtype=server.np.uint8)
+            (root / "FIRE" / "example.png").write_bytes(server.cv2.imencode(".png", image)[1].tobytes())
+            recognizer = server.load_recognizer(root)
+            frame = server.np.full((240, 320, 3), 245, dtype=server.np.uint8)
+            frame[40:190, 10:140] = image[:, :, None]
+            cam.marker_detections = recognizer.detect(frame)
+            cam.marker_last_epoch = 100
+            with patch.object(server, "MARKER_RECOGNIZER", recognizer):
+                rows = server.marker_overlay_rows(cam, False, 101)
+                self.assertEqual(rows[1][0], "Blockage print: no reference")
+                self.assertEqual(rows[2][0], "Fire print: MATCH")
+                self.assertEqual(server.marker_overlay_rows(cam, False, 106)[2][0], "Fire print: unknown")
+                cam.marker_detections = []
+                self.assertEqual(server.marker_overlay_rows(cam, False, 101)[2][0], "Fire print: no match")
+                with patch.object(server.cv2, "putText", wraps=server.cv2.putText) as draw:
+                    server.draw_camera_overlay(frame, cam, False)
+                    self.assertEqual(len(draw.call_args_list), 3)
+                    self.assertFalse(any("Debris" in call.args[1] for call in draw.call_args_list))
+
+    def test_printed_reference_to_live_route_with_overlapping_coverage(self):
+        from printed_markers import PrintedMarkerRecognizer
+        image = server.np.random.default_rng(42).integers(0, 256, (150, 130), dtype=server.np.uint8)
+        recognizer = PrintedMarkerRecognizer({"test": {"class": "BLOCKAGE", "image": image}})
+        frame = server.np.full((240, 320), 245, dtype=server.np.uint8)
+        frame[40:190, 10:140] = image
+        edge = "floor1_exit|floor1_hall_mid"
+        region = [{"segment": edge, "polygon": [[0, 0], [1, 0], [1, 1], [0, 1]]}]
+        cams = [server.CameraState({"id": key, "name": key, "url": "",
+                                   "node_id": "node_11", "enabled": True}) for key in ("one", "two")]
+        cams[0].marker_frame = frame
+        cams[0].marker_frame_epoch = time.time()
+        cams[0].marker_sequence = 1
+        cams[1].marker_last_epoch = time.time()
+        cams[1].marker_detections = [{"class": "CLEAR", "polygon": [[.1,.1],[.4,.1],[.4,.4],[.1,.4]]}]
+        with patch.object(server, "CAMERA_REGIONS", {cam.id: region for cam in cams}), \
+                patch.object(server, "MARKER_RECOGNIZER", recognizer), \
+                patch.object(server, "camera_snapshot", return_value=cams):
+            server.process_printed_marker_frame(cams[0], recognizer)
+            result = self.client.get("/api/prototype/live-routes").get_json()
+            self.assertEqual(result["edges"][edge]["state"], "blocked")
+            self.assertTrue(all(route["status"] == "no_route" for route in result["routes"].values()))
+            cams[0].enabled = False
+            result = self.client.get("/api/prototype/live-routes").get_json()
+            self.assertEqual(result["edges"][edge]["state"], "unknown")
+            cams[0].enabled = True
+            cams[0].marker_detections = cams[1].marker_detections
+            result = self.client.get("/api/prototype/live-routes").get_json()
+            self.assertEqual(result["edges"][edge]["state"], "clear")
+
     def test_live_routes_use_independent_reading_freshness_and_no_segments(self):
         node = server.NodeState({
             "id": "node_11", "name": "Test", "ip": "DHCP", "port": 5001,
@@ -341,6 +562,112 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(cam.to_dict()["printed_markers"]["detections"], [])
             send_command.assert_not_called()
 
+    @patch.object(server, "hardware_enabled", False)
+    def test_hardware_switch_auto_override_audio_and_disarm(self):
+        node = server.NodeState({"id": "node_22", "name": "Middle", "ip": "DHCP", "port": 5001})
+        node.conn = Mock()
+        node.connected = True
+        node.last_seen_epoch = time.time()
+        report = dict(control_protocol=3, system_on=True, control_armed=False, control_sign="STOP",
+                      audio_ready=True, sign_ack=0, sound_ack=0)
+        node.update_control_report(report)
+        self.assertFalse(node.send_command("LEFT"))
+        self.assertFalse(node.send_sound(1))
+        self.assertFalse(self.client.get("/api/hardware-control").get_json()["enabled"])
+        estimate = {"valid_for_seconds": 1, "routes": {node.id: {
+            "status": "prototype", "points": [node.id, "floor2_mid_stairs"]}}}
+        with patch.object(server, "nodes", {node.id: node}), \
+                patch.object(server, "live_route_estimate", return_value=estimate), \
+                patch.object(server.socketio, "emit"):
+            self.client.post("/api/hardware-control", json={"enabled": True})
+            node.conn.sendall.assert_called_once_with(b"ARM_TEST\n")
+            self.assertFalse(node.send_command("LEFT"))
+            report["control_armed"] = True
+            node.update_control_report(report)
+            server.control_cycle()
+            self.assertEqual(node.conn.sendall.call_args.args[0], b"SET:1:CROSS\n")
+            self.assertFalse(node.to_dict()["sign_acknowledged"])
+            node.update_control_report(dict(report, sign_ack=1, control_sign="CROSS"))
+            self.assertTrue(node.to_dict()["sign_acknowledged"])
+            self.assertTrue(server.on_send_command({"node_id": node.id, "command": "LEFT"})["results"][node.id])
+            self.assertEqual(node.conn.sendall.call_args.args[0], b"SET:2:LEFT\n")
+            self.assertTrue(node.override)
+            self.assertTrue(node.send_sound(6))
+            self.assertEqual(node.conn.sendall.call_args.args[0], b"PLAY:1:6\n")
+            self.assertTrue(node.to_dict()["sound_pending"])
+            node.update_control_report(dict(report, sign_ack=2, control_sign="LEFT", sound_ack=1))
+            self.assertFalse(node.to_dict()["sound_pending"])
+            server.control_cycle()
+            self.assertEqual(node.conn.sendall.call_args.args[0], b"HEARTBEAT\n")
+            self.assertEqual(node.current_sign, "LEFT")
+            self.assertTrue(node.override)
+            result = server.on_clear_override({"node_id": node.id})
+            self.assertTrue(result["results"][node.id])
+            self.assertFalse(node.override)
+            self.assertEqual(node.conn.sendall.call_args.args[0], b"SET:3:CROSS\n")
+            estimate["routes"][node.id]["status"] = "provisional"
+            server.control_cycle()
+            self.assertEqual(node.conn.sendall.call_args.args[0], b"SET:4:STOP\n")
+            self.assertTrue(node.send_command("OFF"))
+            self.client.post("/api/hardware-control", json={"enabled": False})
+            self.assertFalse(node.override)
+            self.assertFalse(node.send_command("LEFT"))
+            self.assertEqual(node.conn.sendall.call_args.args[0], b"DISARM_TEST\n")
+            self.assertFalse(server.hardware_enabled)
+
+    @patch.object(server, "hardware_enabled", True)
+    def test_auto_uses_live_graph_and_requires_coverage(self):
+        now = time.time()
+        fleet = {}
+        for marker in server.FLOOR_MAP_NODES:
+            node = server.NodeState(dict(id=marker["id"], name="Test", ip="DHCP", port=5001))
+            node.connected = node.audio_ready = True
+            node.temperature, node.route_thermal = 25, 30
+            node.temperature_last_epoch = node.route_thermal_last_epoch = now
+            fleet[node.id] = node
+        states = dict.fromkeys(server.EDGE_IDS, "clear")
+        with patch.object(server, "nodes", fleet), \
+                patch.object(server, "map_camera_observations", return_value={"segments": states}):
+            def outputs():
+                estimate = server.live_route_estimate()
+                return {key: server.automatic_output(node, estimate)[0] for key, node in fleet.items()}
+            # Ground middle stairs have no heat coverage within the graph's radius.
+            self.assertEqual(outputs(), {"node_11": "LEFT", "node_12": "RIGHT", "node_21": "RIGHT",
+                                         "node_22": "RIGHT", "node_23": "LEFT"})
+            states["node_21|node_22"] = "blocked"
+            self.assertEqual(outputs()["node_22"], "LEFT")
+            states["node_22|node_23"] = "blocked"
+            self.assertEqual(outputs()["node_22"], "STOP")
+            fleet["node_22"].audio_ready = False
+            mapped = {"valid_for_seconds": 1, "routes": {"node_22": {
+                "status": "prototype", "points": ["node_22", "floor2_mid_stairs"]}}}
+            self.assertEqual(server.automatic_output(fleet["node_22"], mapped)[1], "Stair audio unavailable")
+            states["floor1_exit|floor1_hall_mid"] = "unknown"
+            self.assertEqual(set(outputs().values()), {"STOP"})
+            states["floor1_exit|floor1_hall_mid"] = "blocked"
+            self.assertEqual(set(outputs().values()), {"STOP"})
+
+    @patch.object(server, "hardware_enabled", True)
+    def test_old_protocol_and_missing_acknowledgment(self):
+        node = server.NodeState(dict(id="node_11", name="Test", ip="DHCP", port=5001))
+        node.connected, node.conn, node.last_seen_epoch = True, Mock(), time.time()
+        report = dict(control_protocol=1, control_armed=False, control_sign="STOP",
+                      audio_ready=True, sign_ack=0, sound_ack=0)
+        node.update_control_report(report)
+        self.assertIn("firmware", node.set_test_mode(True))
+        node.conn.sendall.assert_not_called()
+        report.update(control_protocol=3, system_on=True)
+        node.update_control_report(report)
+        self.assertIsNone(node.set_test_mode(True))
+        node.update_control_report(dict(report, control_armed=True))
+        self.assertTrue(node.send_command("RIGHT"))
+        node.sign_pending_since = time.monotonic() - 6
+        node.test_heartbeat()
+        self.assertEqual(node.conn.sendall.call_args.args[0], b"DISARM_TEST\n")
+        self.assertFalse(node.override)
+        self.assertFalse(node.send_command("LEFT"))
+
+    @patch.object(server, "hardware_enabled", True)
     def test_supervised_test_requires_watchdog_and_fresh_acknowledgement(self):
         node = server.NodeState({
             "id": "node_11", "name": "Test", "ip": "DHCP", "port": 5001,
@@ -353,25 +680,26 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("firmware", node.set_test_mode(True))
         node.conn.sendall.assert_not_called()
 
-        node.update_control_report({"control_protocol": 1, "control_armed": False, "control_sign": "STOP"})
+        node.update_control_report({"control_protocol": 3, "system_on": True, "sign_ack": 0, "sound_ack": 0, "audio_ready": True, "control_armed": False, "control_sign": "STOP"})
         self.assertIsNone(node.set_test_mode(True))
         self.assertEqual(node.test_mode, "pending")
         self.assertFalse(node.send_command("LEFT"))
         node.test_heartbeat()
-        node.update_control_report({"control_protocol": 1, "control_armed": True, "control_sign": "STOP"})
+        node.update_control_report({"control_protocol": 3, "system_on": True, "sign_ack": 0, "sound_ack": 0, "audio_ready": True, "control_armed": True, "control_sign": "STOP"})
         self.assertEqual(node.test_mode, "active")
         self.assertTrue(node.send_command("RIGHT"))
         self.assertTrue(node.send_sound(1))
         self.assertEqual([call.args[0] for call in node.conn.sendall.call_args_list],
-                         [b"ARM_TEST\n", b"HEARTBEAT\n", b"RIGHT\n", b"PLAY:1\n"])
+                         [b"ARM_TEST\n", b"HEARTBEAT\n", b"SET:1:RIGHT\n", b"PLAY:1:1\n"])
 
-        node.update_control_report({"control_protocol": 1, "control_armed": False, "control_sign": "STOP"})
+        node.update_control_report({"control_protocol": 3, "system_on": True, "sign_ack": 0, "sound_ack": 0, "audio_ready": True, "control_armed": False, "control_sign": "STOP"})
         self.assertEqual(node.test_mode, "disabled")
         self.assertFalse(node.send_command("LEFT"))
         self.assertIsNone(node.set_test_mode(True))
         self.assertIsNone(node.set_test_mode(False))
         self.assertEqual(node.conn.sendall.call_args.args[0], b"DISARM_TEST\n")
 
+    @patch.object(server, "hardware_enabled", True)
     def test_supervised_timeout_and_disconnect_do_not_rearm(self):
         node = server.NodeState({
             "id": "node_11", "name": "Test", "ip": "DHCP", "port": 5001,
@@ -379,17 +707,17 @@ class DashboardTests(unittest.TestCase):
         node.conn = Mock()
         node.connected = True
         node.last_seen_epoch = time.time()
-        node.update_control_report({"control_protocol": 1, "control_armed": False, "control_sign": "STOP"})
+        node.update_control_report({"control_protocol": 3, "system_on": True, "sign_ack": 0, "sound_ack": 0, "audio_ready": True, "control_armed": False, "control_sign": "STOP"})
         self.assertIsNone(node.set_test_mode(True))
         node.test_pending_since = time.monotonic() - 6
-        node.update_control_report({"control_protocol": 1, "control_armed": True, "control_sign": "STOP"})
+        node.update_control_report({"control_protocol": 3, "system_on": True, "sign_ack": 0, "sound_ack": 0, "audio_ready": True, "control_armed": True, "control_sign": "STOP"})
         self.assertEqual(node.test_mode, "disabled")
         self.assertEqual(node.conn.sendall.call_args.args[0], b"DISARM_TEST\n")
         self.assertIn("disarmed", node.set_test_mode(True))
 
-        node.update_control_report({"control_protocol": 1, "control_armed": False, "control_sign": "STOP"})
+        node.update_control_report({"control_protocol": 3, "system_on": True, "sign_ack": 0, "sound_ack": 0, "audio_ready": True, "control_armed": False, "control_sign": "STOP"})
         self.assertIsNone(node.set_test_mode(True))
-        node.update_control_report({"control_protocol": 1, "control_armed": True, "control_sign": "STOP"})
+        node.update_control_report({"control_protocol": 3, "system_on": True, "sign_ack": 0, "sound_ack": 0, "audio_ready": True, "control_armed": True, "control_sign": "STOP"})
         node.last_seen_epoch = time.time() - 6
         self.assertFalse(node.send_command("LEFT"))
         node.test_heartbeat()
@@ -407,10 +735,11 @@ class DashboardTests(unittest.TestCase):
                 patch.object(server.socketio, "emit"):
             self.assertEqual(self.client.post("/api/command", json={"node_id": node.id, "command": "LEFT"}).status_code, 409)
             self.assertEqual(self.client.post("/api/sound", json={"node_id": node.id, "track": 1}).status_code, 409)
-            self.assertEqual(self.client.post("/api/supervised-test", json={"node_id": node.id, "enabled": True}).status_code, 409)
+            self.assertEqual(self.client.post("/api/supervised-test", json={"node_id": node.id, "enabled": True}).status_code, 404)
             self.assertFalse(node.override)
             node.conn.sendall.assert_not_called()
 
+    @patch.object(server, "hardware_enabled", False)
     def test_supervised_handshake_over_node_connection(self):
         node = server.NodeState({
             "id": "node_11", "name": "Test", "ip": "DHCP", "port": 5001,
@@ -421,7 +750,7 @@ class DashboardTests(unittest.TestCase):
 
         def telemetry(armed):
             device_conn.sendall((json.dumps({
-                "node_id": node.id, "temp": 25, "control_protocol": 1,
+                "node_id": node.id, "temp": 25, "control_protocol": 3, "system_on": True, "sign_ack": 0, "sound_ack": 0, "audio_ready": True,
                 "control_armed": armed, "control_sign": "STOP",
             }) + "\n").encode())
 
@@ -432,22 +761,28 @@ class DashboardTests(unittest.TestCase):
             self.assertTrue(predicate())
 
         with patch.object(server, "find_node_by_ip", return_value=None), \
+                patch.object(server, "node_snapshot", return_value=[node]), \
                 patch.object(server, "get_node", return_value=node), \
                 patch.object(server, "camera_snapshot", return_value=[]), \
                 patch.object(server.socketio, "emit"):
             handler.start()
             try:
                 telemetry(False)
-                wait_for(lambda: node.control_protocol == 1)
-                response = self.client.post("/api/supervised-test", json={"node_id": node.id, "enabled": True})
-                self.assertEqual(response.get_json()["test_mode"], "pending")
+                wait_for(lambda: node.control_protocol == 3)
+                response = self.client.post("/api/hardware-control", json={"enabled": True})
+                self.assertTrue(response.get_json()["enabled"])
+                self.assertEqual(node.test_mode, "pending")
                 self.assertEqual(device_conn.recv(128), b"ARM_TEST\n")
                 telemetry(True)
                 wait_for(lambda: node.test_mode == "active")
-                self.assertEqual(device_conn.recv(128), b"LEFT\n")
+                server.control_cycle()
+                received = device_conn.recv(128)
+                if received == b"HEARTBEAT\n":
+                    received += device_conn.recv(128)
+                self.assertEqual(received, b"HEARTBEAT\nSET:1:STOP\n")
                 response = self.client.post("/api/command", json={"node_id": node.id, "command": "RIGHT"})
                 self.assertEqual(response.status_code, 200)
-                self.assertEqual(device_conn.recv(128), b"RIGHT\n")
+                self.assertEqual(device_conn.recv(128), b"SET:2:RIGHT\n")
                 telemetry(False)
                 wait_for(lambda: node.test_mode == "disabled")
                 self.assertEqual(self.client.post("/api/command", json={"node_id": node.id, "command": "LEFT"}).status_code, 409)

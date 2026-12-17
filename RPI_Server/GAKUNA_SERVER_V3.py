@@ -26,11 +26,17 @@ import numpy as np
 from flask import Flask, render_template_string, jsonify, request, Response
 from flask_socketio import SocketIO, emit
 import scenario_recording
-from printed_markers import load_recognizer, map_camera_observations
+from printed_markers import load_camera_regions, load_recognizer, map_camera_observations, reference_config
+from sign_preview import load_sign_map
 from routing import EDGE_IDS, GRAPH as BUILDING_GRAPH, MAX_AGE_SECONDS, calculate_routes
 
 app = Flask(__name__)
 MARKER_RECOGNIZER = None
+MARKER_LOAD_ERROR = None
+MARKER_DIRECTORY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "marker_images")
+CAMERA_REGIONS = {}
+SIGN_PREVIEW_MAP = load_sign_map(os.environ.get("GAKUNA_SIGN_PREVIEW") or
+                                 os.path.join(os.path.dirname(__file__), "sign_directions.json"))
 app.config['SECRET_KEY'] = 'gakuna2025'
 socketio = SocketIO(
     app,
@@ -119,6 +125,20 @@ DATABASE_PATH = os.environ.get(
 )
 scenario_recording.initialize(DATABASE_PATH)
 
+
+def system_setting(enabled=None):
+    with closing(sqlite3.connect(DATABASE_PATH)) as database, database:
+        database.execute("CREATE TABLE IF NOT EXISTS system_power (id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL)")
+        if enabled is not None:
+            database.execute("INSERT OR REPLACE INTO system_power VALUES (1, ?)", (int(enabled),))
+        row = database.execute("SELECT enabled FROM system_power WHERE id=1").fetchone()
+        return bool(row[0]) if row else True
+
+
+system_enabled = system_setting()
+system_generation = 0
+
+
 def load_node_configs():
     with closing(sqlite3.connect(DATABASE_PATH)) as database:
         with database:
@@ -187,7 +207,9 @@ CAMERA_STREAM_PORT = 8081
 MAX_NODE_MESSAGE_BYTES = 32 * 1024
 NODE_SOCKET_TIMEOUT_SECONDS = 15
 CAMERA_STATUS_INTERVAL_SECONDS = 1
-VALID_COMMANDS    = ["LEFT", "RIGHT", "STOP", "OFF", "DOWN", "UP", "OTHER_SIDE"]
+VALID_COMMANDS = ("LEFT", "RIGHT", "STOP", "OFF")
+hardware_enabled = False
+hardware_lock = threading.RLock()
 SOUND_TRACKS      = {
     1: "Go left",
     2: "Go right",
@@ -320,7 +342,10 @@ class CameraState:
         self.last_seen      = None
         self.last_seen_epoch = None
         self.error          = None
+        self.raw_frame = None
+        self.raw_seen = 0
         self.latest_frame   = None   # JPEG bytes for live view
+        self.stream_connections = set()
         self.tcp_frame      = None   # Raw JPEG received from ESP32-CAM
         self.tcp_seen       = 0.0
         self.tcp_sequence   = 0
@@ -348,7 +373,9 @@ class CameraState:
             else None
         )
         marker_status = (
-            "disabled" if MARKER_RECOGNIZER is None or not self.enabled else
+            "disabled" if not system_enabled or not self.enabled else
+            "error" if MARKER_LOAD_ERROR else
+            "disabled" if MARKER_RECOGNIZER is None else
             "error" if self.marker_error else
             "unknown" if marker_age is None or not 0 <= marker_age <= 5 or not self.marker_detections else
             "matched"
@@ -370,7 +397,7 @@ class CameraState:
                 "status": marker_status,
                 "age_seconds": marker_age,
                 "detections": self.marker_detections if marker_status == "matched" else [],
-                "error": self.marker_error if marker_status == "error" else None,
+                "error": (MARKER_LOAD_ERROR or self.marker_error) if marker_status == "error" else None,
             },
         }
 
@@ -416,9 +443,6 @@ class NodeState:
         self.thermal_frame_last_epoch = None
         self.route_thermal    = None
         self.route_thermal_last_epoch = None
-        self.current_sign     = "OFF"
-        self.override         = False
-        self.override_command = "OFF"
         self.connected        = False
         self.last_seen        = None
         self.last_seen_epoch  = None
@@ -429,6 +453,19 @@ class NodeState:
         self.control_protocol = None
         self.reported_armed   = None
         self.reported_sign    = None
+        self.system_on = None
+        self.audio_ready = False
+        self.reset_commands()
+
+    def reset_commands(self):
+        self.override = False
+        self.override_command = None
+        self.current_sign = "STOP"
+        self.sign_seq = self.sound_seq = 0
+        self.sign_ack = self.sound_ack = 0
+        self.sign_pending_since = None
+        self.decision = "Waiting for hardware"
+        self.destination = None
 
     def to_dict(self):
         last_seen_age = (
@@ -466,6 +503,13 @@ class NodeState:
             "control_protocol": self.control_protocol,
             "reported_armed":   self.reported_armed,
             "reported_sign":    self.reported_sign,
+            "audio_ready": self.audio_ready,
+            "system_on": self.system_on,
+            "sign_acknowledged": (self.test_mode == "active" and self.sign_seq > 0 and
+                                  self.sign_ack == self.sign_seq and self.reported_sign == self.current_sign),
+            "sound_pending": self.sound_seq > self.sound_ack,
+            "decision": self.decision,
+            "destination": self.destination,
             "connected":        self.connected,
             "last_seen":        self.last_seen,
             "last_seen_epoch":  self.last_seen_epoch,
@@ -473,45 +517,61 @@ class NodeState:
             "stale":            self.connected and (last_seen_age is None or last_seen_age > 5),
         }
 
-    def send_command(self, command):
-        if command not in VALID_COMMANDS:
+    def ready(self):
+        return (system_enabled and self.system_on and hardware_enabled and self.test_mode == "active" and self.reported_armed
+                and self.control_protocol == 3 and self.connected and self.conn is not None
+                and self.last_seen_epoch is not None and 0 <= time.time() - self.last_seen_epoch <= 5)
+
+    def write_control(self, line):
+        try:
+            self.conn.sendall((line + "\n").encode("ascii"))
+            return True
+        except OSError:
+            self.connected = False
+            self.conn = None
+            self.test_mode = "disabled"
+            self.reset_commands()
             return False
+
+    def send_command(self, command, *, automatic=False):
         with self.lock:
-            if (self.test_mode == "active" and self.conn and self.last_seen_epoch is not None
-                    and 0 <= time.time() - self.last_seen_epoch <= 5):
-                try:
-                    self.conn.sendall((command + '\n').encode('utf-8'))
-                    self.current_sign = command
-                    return True
-                except OSError as e:
-                    print(f"[{self.name}] Send error: {e}")
-                    self.connected = False
-                    self.conn      = None
-                    self.test_mode = "disabled"
-        return False
+            if not self.ready() or (command not in VALID_COMMANDS and
+                                    not (automatic and command == "CROSS" and self.audio_ready)):
+                return False
+            if automatic and self.override:
+                return False
+            if automatic and self.sign_seq and self.current_sign == command:
+                return True
+            seq = self.sign_seq + 1
+            if not self.write_control(f"SET:{seq}:{command}"):
+                return False
+            self.sign_seq = seq
+            self.current_sign = command
+            if self.sign_pending_since is None:
+                self.sign_pending_since = time.monotonic()
+            if not automatic:
+                self.override = True
+                self.override_command = command
+                self.decision = "Manual override"
+                self.destination = None
+            return True
 
     def send_sound(self, track):
-        if type(track) is not int or track not in SOUND_TRACKS:
-            return False
         with self.lock:
-            if (self.test_mode == "active" and self.conn and self.last_seen_epoch is not None
-                    and 0 <= time.time() - self.last_seen_epoch <= 5):
-                try:
-                    self.conn.sendall((f"PLAY:{track}\n").encode('utf-8'))
-                    return True
-                except OSError as e:
-                    print(f"[{self.name}] Sound send error: {e}")
-                    self.connected = False
-                    self.conn      = None
-                    self.test_mode = "disabled"
-        return False
+            if type(track) is not int or track not in SOUND_TRACKS or not self.ready() or not self.audio_ready:
+                return False
+            seq = self.sound_seq + 1
+            if not self.write_control(f"PLAY:{seq}:{track}"):
+                return False
+            self.sound_seq = seq
+            return True
 
     def set_test_mode(self, enabled):
         with self.lock:
             if not enabled:
                 was_enabled = self.test_mode != "disabled"
                 self.test_mode = "disabled"
-                self.override = False
+                self.reset_commands()
                 if was_enabled and self.conn:
                     try:
                         self.conn.sendall(b"DISARM_TEST\n")
@@ -523,12 +583,14 @@ class NodeState:
                 elif was_enabled:
                     return "Device is disconnected; device state is unconfirmed"
                 return None
+            if not system_enabled or not hardware_enabled:
+                return "Hardware control is disabled"
             if self.test_mode != "disabled":
                 return "Test mode is already enabled or pending"
             if (not self.connected or not self.conn or self.last_seen_epoch is None or
                     not 0 <= time.time() - self.last_seen_epoch <= 5):
                 return "Node must be connected with fresh telemetry"
-            if self.control_protocol != 1 or self.reported_armed is not False:
+            if self.control_protocol != 3 or not self.system_on or self.reported_armed is not False or self.reported_sign != "STOP":
                 return "Updated node firmware must report a disarmed watchdog"
             try:
                 self.conn.sendall(b"ARM_TEST\n")
@@ -537,7 +599,7 @@ class NodeState:
                 self.connected = False
                 self.conn = None
                 return "Could not send arm request"
-            self.override = False
+            self.reset_commands()
             self.test_pending_since = time.monotonic()
             self.test_mode = "pending"
             return None
@@ -550,22 +612,39 @@ class NodeState:
             protocol = data.get("control_protocol")
             armed = data.get("control_armed")
             sign = data.get("control_sign")
-            valid = type(protocol) is int and protocol == 1 and type(armed) is bool and sign in VALID_COMMANDS
+            sign_ack, sound_ack = data.get("sign_ack"), data.get("sound_ack")
+            self.system_on = data.get("system_on") if type(data.get("system_on")) is bool else None
+            valid = (type(protocol) is int and protocol == 3 and self.system_on is not None and type(armed) is bool
+                     and sign in (*VALID_COMMANDS, "CROSS") and type(data.get("audio_ready")) is bool
+                     and type(sign_ack) is int and 0 <= sign_ack <= self.sign_seq
+                     and type(sound_ack) is int and 0 <= sound_ack <= self.sound_seq)
+            self.audio_ready = valid and data["audio_ready"]
+            if valid:
+                self.sign_ack, self.sound_ack = sign_ack, sound_ack
+                if sign_ack == self.sign_seq and sign == self.current_sign:
+                    self.sign_pending_since = None
+                elif self.test_mode == "active" and self.sign_pending_since is None:
+                    self.sign_pending_since = time.monotonic()
             self.control_protocol = protocol if valid else None
             self.reported_armed = armed if valid else None
             self.reported_sign = sign if valid else None
-            if self.test_mode == "pending" and valid and armed:
+            if not system_enabled or not self.system_on:
+                self.test_mode = "disabled"
+                self.reset_commands()
+                self.current_sign = "OFF"
+                self.decision = "System off" if not system_enabled else "Waiting for system"
+            elif self.test_mode == "pending" and valid and armed and sign == "STOP":
                 self.test_mode = "active"
             elif self.test_mode == "active" and (not valid or not armed):
-                self.test_mode = "disabled"
-                self.override = False
+                self.set_test_mode(False)
 
     def test_heartbeat(self):
         with self.lock:
             if self.test_mode == "disabled":
                 return
             now = time.time()
-            if (not self.connected or not self.conn or self.last_seen_epoch is None or
+            if (not system_enabled or not hardware_enabled or not self.connected or not self.conn or self.last_seen_epoch is None or
+                    (self.sign_pending_since is not None and time.monotonic() - self.sign_pending_since > 5) or
                     not 0 <= now - self.last_seen_epoch <= 5 or
                     (self.test_mode == "pending" and time.monotonic() - self.test_pending_since > 5)):
                 self.set_test_mode(False)
@@ -575,18 +654,60 @@ class NodeState:
             except OSError as error:
                 print(f"[{self.name}] Heartbeat send error: {error}")
                 self.test_mode = "disabled"
-                self.override = False
+                self.reset_commands()
                 self.connected = False
                 self.conn = None
 
 
+def automatic_output(node, estimate):
+    if not estimate or estimate["valid_for_seconds"] <= 0:
+        return "STOP", "Live estimate unavailable", None
+    route = estimate["routes"].get(node.id)
+    if not route or route["status"] == "no_route":
+        return "STOP", "No route", None
+    if node.blocked:
+        return "STOP", "Blockage reported", None
+    if route["status"] != "prototype" or len(route["points"]) < 2:
+        return "STOP", "Uncertain route", None
+    next_point = route["points"][1]
+    entry = SIGN_PREVIEW_MAP.get(node.id, {}).get(next_point)
+    if not entry:
+        return "STOP", "Unmapped direction", None
+    if entry["arrow"] == "CROSS" and not node.audio_ready:
+        return "STOP", "Stair audio unavailable", None
+    if entry["track"] != {"LEFT": 1, "RIGHT": 2, "CROSS": 4}[entry["arrow"]]:
+        return "STOP", "Unsupported audio mapping", None
+    return entry["arrow"], "Live routing", next_point
+
+
+def control_cycle():
+    with hardware_lock:
+        if not system_enabled or not hardware_enabled:
+            return
+        fleet = node_snapshot()
+        try:
+            estimate = live_route_estimate()
+            expires = time.monotonic() + estimate["valid_for_seconds"]
+        except Exception as error:
+            print(f"[CONTROL] Live estimate failed: {error}")
+            estimate = None
+        for node in fleet:
+            with node.lock:
+                if node.test_mode == "disabled":
+                    if node.id in SIGN_PREVIEW_MAP:
+                        node.set_test_mode(True)
+                else:
+                    node.test_heartbeat()
+                    if node.ready() and not node.override:
+                        current = estimate if estimate and time.monotonic() < expires else None
+                        sign, node.decision, node.destination = automatic_output(node, current)
+                        node.send_command(sign, automatic=True)
+            socketio.emit("node_update", node.to_dict())
+
+
 def supervised_heartbeat_worker():
     while True:
-        for node in node_snapshot():
-            previous = node.test_mode
-            node.test_heartbeat()
-            if previous != node.test_mode:
-                socketio.emit('node_update', node.to_dict())
+        control_cycle()
         time.sleep(1)
 
 nodes = {cfg["id"]: NodeState(cfg) for cfg in NODE_CONFIG}
@@ -626,12 +747,34 @@ def estimate_distance(pixel_width):
         return None
     return (KNOWN_WIDTH * FOCAL_LENGTH) / pixel_width
 
-def fetch_frame(url, timeout=3):
+def cache_clean_frame(cam, generation, data, frame, seen):
+    if frame is None:
+        return
+    # Preserve the camera JPEG without a second lossy encode.
+    if not data.startswith(bytes.fromhex("ffd8")):
+        ok, encoded = cv2.imencode(".jpg", frame)
+        if not ok:
+            return
+        data = encoded.tobytes()
+    with cam.lock:
+        if system_enabled and cam.enabled and generation == cam.marker_generation:
+            cam.raw_frame, cam.raw_seen = data, seen
+
+
+def fetch_frame(url, timeout=3, *, cam=None, camera_generation=None):
     """Fetch a JPEG frame from ESP32-CAM snapshot URL."""
     try:
+        if not system_enabled:
+            return None
+        generation = system_generation
         resp   = urllib.request.urlopen(url, timeout=timeout)
-        data   = np.array(bytearray(resp.read()), dtype=np.uint8)
+        jpeg = resp.read()
+        data = np.frombuffer(jpeg, dtype=np.uint8)
+        if not system_enabled or generation != system_generation:
+            return None
         frame  = cv2.imdecode(data, cv2.IMREAD_COLOR)
+        if cam is not None:
+            cache_clean_frame(cam, camera_generation, jpeg, frame, time.time())
         return frame
     except Exception as e:
         return None
@@ -639,6 +782,9 @@ def fetch_frame(url, timeout=3):
 def fetch_tcp_frame(cam):
     """Decode the newest JPEG received through the ESP32-CAM TCP stream."""
     with cam.lock:
+        if not system_enabled or not cam.enabled:
+            return None, None
+        generation = cam.marker_generation
         data = cam.tcp_frame
         seen = cam.tcp_seen
         sequence = cam.tcp_sequence
@@ -646,7 +792,9 @@ def fetch_tcp_frame(cam):
             return None, None
         cam.tcp_processed = sequence
     encoded = np.frombuffer(data, dtype=np.uint8)
-    return cv2.imdecode(encoded, cv2.IMREAD_COLOR), seen
+    frame = cv2.imdecode(encoded, cv2.IMREAD_COLOR)
+    cache_clean_frame(cam, generation, data, frame, seen)
+    return frame, seen
 
 def read_exact(conn, length):
     chunks = bytearray()
@@ -680,18 +828,25 @@ def handle_camera_stream(conn, addr):
         print(f"[CAM] {target.name} stream connected from {addr[0]}:{addr[1]}")
         with target.lock:
             target.ip = addr[0]
+            target.stream_connections.add(conn)
+            conn.sendall(b"1" if system_enabled and target.enabled else b"0")
 
         while True:
             header = read_exact(conn, 4)
             if header is None:
                 break
             length = struct.unpack('<I', header)[0]
-            if length == 0 or length > 200_000:
+            if length == 0:  # Paused camera keepalive
+                continue
+            generation = system_generation
+            if length > 200_000:
                 raise ValueError(f"Invalid JPEG frame size: {length}")
             jpeg = read_exact(conn, length)
             if jpeg is None:
                 break
             with target.lock:
+                if not system_enabled or not target.enabled or generation != system_generation:
+                    continue
                 target.tcp_frame = jpeg
                 target.tcp_seen = time.time()
                 target.tcp_sequence += 1
@@ -701,6 +856,8 @@ def handle_camera_stream(conn, addr):
     finally:
         conn.close()
         if target:
+            with target.lock:
+                target.stream_connections.discard(conn)
             print(f"[CAM] {target.name} stream disconnected")
         else:
             print(f"[CAM] Unregistered stream disconnected: {addr[0]}")
@@ -768,31 +925,13 @@ def detect_blockage(frame):
         # Draw bounding box
         cv2.rectangle(annotated, (x, y), (x+w, y+h), color, 2)
 
-        # Labels
-        dist_str = f"{distance:.1f}cm" if distance else "?cm"
-        cv2.putText(annotated, f"Debris #{debris_count}",
-                    (x, y-25), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
-        cv2.putText(annotated, f"Dist: {dist_str}",
-                    (x, y-8),  cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
+        # These boxes represent dark contours, not classified objects.
+        if distance is not None:
+            cv2.putText(annotated, f"~{distance:.0f} cm", (x, max(14, y-5)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1, cv2.LINE_AA)
 
-    # HUD overlay
     blocked = (closest_dist is not None and
                closest_dist < BLOCKAGE_DISTANCE_WARN) or debris_count >= 2
-
-    status_color = (0, 0, 255) if blocked else (0, 255, 0)
-    status_text  = "BLOCKED" if blocked else "CLEAR"
-
-    cv2.putText(annotated, f"Status: {status_text}",  (10, 30),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.8, status_color, 2)
-    cv2.putText(annotated, f"Debris: {debris_count}", (10, 60),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
-
-    if closest_dist:
-        cv2.putText(annotated, f"Closest: {closest_dist:.1f}cm", (10, 85),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
-
-    cv2.putText(annotated, f"FL: {FOCAL_LENGTH:.0f}px", (10, 110),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.4, (150, 150, 150), 1)
 
     return blocked, debris_count, closest_dist, annotated
 
@@ -804,6 +943,44 @@ THERMAL_H        = 24     # MLX90640 native height
 THERMAL_MIN_C    = 10.0   # colour-scale floor (°C)
 THERMAL_MAX_C    = 60.0   # colour-scale ceiling (°C)
 THERMAL_SCALE    = 10     # upscale factor for the preview image
+
+def marker_overlay_rows(cam, blocked, now):
+    """A recent printed match describes a sampled frame, not a physical hazard."""
+    rows = [("Blockage: possible" if blocked else "Blockage: none flagged",
+             (60, 180, 255) if blocked else (230, 230, 230))]
+    recognizer = MARKER_RECOGNIZER
+    with cam.lock:
+        observed = cam.marker_last_epoch
+        fresh = (system_enabled and cam.enabled and observed is not None
+                 and 0 <= now - observed <= MAX_AGE_SECONDS)
+        detections = cam.marker_detections if fresh else None
+        error = cam.marker_error or MARKER_LOAD_ERROR
+    for label in ("BLOCKAGE", "FIRE"):
+        if error:
+            state = "error"
+        elif recognizer is None or label not in recognizer.classes:
+            state = "no reference"
+        elif detections is None:
+            state = "unknown"
+        elif any(item["class"] == label for item in detections):
+            state = "MATCH"
+        else:
+            state = "no match"
+        color = (55, 160, 255) if label == "BLOCKAGE" else (100, 100, 255)
+        rows.append((f"{label.title()} print: {state}", color if state == "MATCH" else (210, 215, 220)))
+    return rows
+
+
+def draw_camera_overlay(frame, cam, blocked):
+    rows = marker_overlay_rows(cam, blocked, time.time())
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    scale = min(0.42, frame.shape[1] / 490)
+    for index, (text, color) in enumerate(rows):
+        (width, height), baseline = cv2.getTextSize(text, font, scale, 1)
+        top = 3 + index * (height + baseline + 5)
+        cv2.rectangle(frame, (3, top), (width + 12, top + height + baseline + 4), (18, 21, 25), -1)
+        cv2.putText(frame, text, (7, top + height + 2), font, scale, color, 1, cv2.LINE_AA)
+
 
 def render_thermal(frame_values):
     """
@@ -846,17 +1023,19 @@ def camera_loop(cam):
 
     while True:
         with cam.lock:
-            enabled = cam.enabled
+            enabled = system_enabled and cam.enabled
             marker_generation = cam.marker_generation
         if not enabled:
             time.sleep(2)
             continue
 
         frame, frame_epoch = fetch_tcp_frame(cam)
-        if frame is None and cam.url:
-            frame = fetch_frame(cam.url)
+        if frame is None and cam.url and system_enabled:
+            frame = fetch_frame(cam.url, cam=cam, camera_generation=marker_generation)
             frame_epoch = time.time() if frame is not None else None
 
+        if not system_enabled or cam.marker_generation != marker_generation:
+            continue
         if frame is None:
             with cam.lock:
                 stream_recent = cam.tcp_frame is not None and time.time() - cam.tcp_seen <= 5
@@ -867,6 +1046,10 @@ def camera_loop(cam):
 
         blocked, debris_count, closest, annotated = detect_blockage(frame)
 
+        if not system_enabled or cam.marker_generation != marker_generation:
+            time.sleep(0.1)
+            continue
+        draw_camera_overlay(annotated, cam, blocked)
         # Encode annotated frame as JPEG for live view
         encoded, jpeg = cv2.imencode('.jpg', annotated, [cv2.IMWRITE_JPEG_QUALITY, 70])
         if not encoded:
@@ -876,6 +1059,8 @@ def camera_loop(cam):
             continue
 
         with cam.lock:
+            if not system_enabled or cam.marker_generation != marker_generation:
+                continue
             cam.blocked        = blocked
             cam.debris_count   = debris_count
             cam.closest_debris = round(closest, 1) if closest else None
@@ -892,13 +1077,9 @@ def camera_loop(cam):
         node = get_node(cam.node_id)
         if node:
             with node.lock:
-                if not node.override and node.blocked != blocked:
+                if system_enabled and cam.marker_generation == marker_generation and node.blocked != blocked:
                     node.blocked = blocked
-                    cmd = auto_determine_sign(node)
-                    sent = node.send_command(cmd)
                     socketio.emit('node_update', node.to_dict())
-                    print(f"[CAM] {cam.name} -> {'BLOCKED' if blocked else 'CLEAR'} -> "
-                          f"Node {cam.node_id}; command {'sent' if sent else 'not sent'}")
 
         now = time.monotonic()
         if (last_status_at is None or blocked != last_blocked
@@ -920,7 +1101,7 @@ def start_camera_worker(cam):
 def process_printed_marker_frame(cam, recognizer):
     """Process at most one recent frame without affecting camera control."""
     with cam.lock:
-        if (not cam.enabled or cam.marker_frame is None or
+        if (not system_enabled or not cam.enabled or cam.marker_frame is None or
                 cam.marker_sequence == cam.marker_processed or
                 cam.marker_frame_epoch is None or not 0 <= time.time() - cam.marker_frame_epoch <= 5):
             return
@@ -932,7 +1113,7 @@ def process_printed_marker_frame(cam, recognizer):
         detections = recognizer.detect(frame)
     except (ValueError, cv2.error) as error:
         with cam.lock:
-            if not cam.enabled or cam.marker_generation != generation:
+            if not system_enabled or not cam.enabled or cam.marker_generation != generation:
                 return
             cam.marker_detections = None
             cam.marker_last_epoch = timestamp
@@ -940,17 +1121,29 @@ def process_printed_marker_frame(cam, recognizer):
         print(f"[CAM] Printed marker detection failed for {cam.id}: {error}")
         return
     with cam.lock:
-        if not cam.enabled or cam.marker_generation != generation:
+        if not system_enabled or not cam.enabled or cam.marker_generation != generation:
             return
         cam.marker_detections = detections
         cam.marker_last_epoch = timestamp
         cam.marker_error = None
 
 
-def printed_marker_worker(recognizer):
+def printed_marker_worker(config):
+    global MARKER_RECOGNIZER, MARKER_LOAD_ERROR
     while True:
-        for cam in camera_snapshot():
-            process_printed_marker_frame(cam, recognizer)
+        if system_enabled:
+            if MARKER_RECOGNIZER is None:
+                try:
+                    MARKER_RECOGNIZER = load_recognizer(config)
+                    MARKER_LOAD_ERROR = None
+                    print("[CAM] Loaded print classes:", ", ".join(sorted(MARKER_RECOGNIZER.classes)))
+                except (OSError, ValueError, cv2.error) as error:
+                    MARKER_LOAD_ERROR = "Reference loading failed. Check the server log."
+                    print(f"[CAM] Cannot load printed references: {error}")
+                    time.sleep(10)
+                    continue
+            for cam in camera_snapshot():
+                process_printed_marker_frame(cam, MARKER_RECOGNIZER)
         time.sleep(1)
 
 # ─────────────────────────────────────────────
@@ -1118,7 +1311,7 @@ def handle_esp32_connection(conn, addr):
                     if not registered:
                         with node.lock:
                             node.test_mode = "disabled"
-                            node.override = False
+                            node.reset_commands()
                             node.control_protocol = None
                             node.reported_armed = None
                             node.reported_sign = None
@@ -1134,7 +1327,9 @@ def handle_esp32_connection(conn, addr):
                         socketio.emit('node_update', node.to_dict())
 
                     # Render the thermal frame outside the lock (it is CPU-bound)
-                    frame    = sensor_data.get("thermal_frame")
+                    generation = system_generation
+                    imaging = system_enabled and sensor_data.get("system_on", True) is True
+                    frame = sensor_data.get("thermal_frame") if imaging else None
                     thermal_img = thermal_min = thermal_max = None
                     if isinstance(frame, list) and len(frame) == THERMAL_W * THERMAL_H:
                         thermal_img, thermal_min, thermal_max = render_thermal(frame)
@@ -1143,6 +1338,13 @@ def handle_esp32_connection(conn, addr):
                         if node.conn is not conn:
                             return
                         node.update_control_report(sensor_data)
+                        if sensor_data.get("control_protocol") == 3 and node.system_on is not system_enabled:
+                            if not node.write_control("SYSTEM_ON" if system_enabled else "SYSTEM_OFF"):
+                                return
+                        if not imaging or not system_enabled or generation != system_generation:
+                            thermal_img = None
+                            sensor_data.pop("thermal", None)
+                            sensor_data.pop("thermal_frame", None)
                         if "temp" in sensor_data:
                             node.temperature = valid_sensor_reading(
                                 sensor_data["temp"], minimum=-40, maximum=80
@@ -1190,9 +1392,6 @@ def handle_esp32_connection(conn, addr):
                         node.last_seen = time.strftime("%H:%M:%S")
                         node.last_seen_epoch = time.time()
 
-                    with node.lock:
-                        cmd = node.override_command if node.override else auto_determine_sign(node)
-                        node.send_command(cmd)
                     socketio.emit('node_update', node.to_dict())
 
                 except (json.JSONDecodeError, ValueError):
@@ -1204,7 +1403,7 @@ def handle_esp32_connection(conn, addr):
                         if not registered:
                             with node.lock:
                                 node.test_mode = "disabled"
-                                node.override = False
+                                node.reset_commands()
                                 node.control_protocol = None
                                 node.reported_armed = None
                                 node.reported_sign = None
@@ -1227,9 +1426,6 @@ def handle_esp32_connection(conn, addr):
                             node.temperature_last_epoch = time.time() if node.temperature is not None else None
                             node.last_seen   = time.strftime("%H:%M:%S")
                             node.last_seen_epoch = time.time()
-                        with node.lock:
-                            cmd = node.override_command if node.override else auto_determine_sign(node)
-                            node.send_command(cmd)
                         socketio.emit('node_update', node.to_dict())
                     except ValueError:
                         print(f"[{node.name}] Unparseable: {line}")
@@ -1247,20 +1443,11 @@ def handle_esp32_connection(conn, addr):
                     node.connected = False
                     node.conn      = None
                     node.test_mode = "disabled"
-                    node.override = False
+                    node.reset_commands()
                     node.reported_armed = None
                     node.reported_sign = None
             socketio.emit('node_update', node.to_dict())
         conn.close()
-
-def auto_determine_sign(node):
-    if node.blocked:
-        return "STOP"
-    if node.temperature and node.temperature > 50:
-        return "STOP"
-    if node.temperature and node.temperature > 35:
-        return "RIGHT"
-    return "LEFT"
 
 def start_tcp_server():
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -1286,6 +1473,9 @@ def index():
         HTML_TEMPLATE,
         nodes=node_snapshot(),
         sound_tracks=SOUND_TRACKS,
+        sign_preview_map=SIGN_PREVIEW_MAP,
+        hardware_enabled=hardware_enabled,
+        system_enabled=system_enabled,
         floor_map_nodes=FLOOR_MAP_NODES,
         alert_thresholds=ALERT_THRESHOLDS,
         building_graph=BUILDING_GRAPH,
@@ -1383,8 +1573,24 @@ def api_recording_finish(recording_id):
         return jsonify({"error": str(error)}), 400
     return jsonify({"status": "finished"})
 
-@app.route('/api/prototype/live-routes')
-def api_live_routes():
+def live_marker_observations():
+    observations = []
+    for cam in camera_snapshot():
+        regions = CAMERA_REGIONS.get(cam.id)
+        if not regions:
+            continue
+        with cam.lock:
+            available = (MARKER_RECOGNIZER is not None and cam.enabled
+                         and not cam.marker_error and cam.marker_detections is not None)
+            observations.append({
+                "id": cam.id, "regions": regions,
+                "timestamp": cam.marker_last_epoch if available else None,
+                "detections": cam.marker_detections if available else [],
+            })
+    return observations
+
+
+def live_route_estimate():
     now = time.time()
     readings = {}
     for node in node_snapshot():
@@ -1398,17 +1604,32 @@ def api_live_routes():
                 if node.route_thermal is not None and node.route_thermal_last_epoch is not None:
                     data["thermal"] = {"value": node.route_thermal, "timestamp": node.route_thermal_last_epoch}
         readings[node.id] = data
-    result = calculate_routes({"timestamp": now, "source": "live", "nodes": readings, "segments": {}})
+    observations = live_marker_observations()
+    mapped = map_camera_observations(observations, EDGE_IDS, now, MAX_AGE_SECONDS)
+    result = calculate_routes({"timestamp": now, "source": "live", "nodes": readings,
+                               "segments": mapped["segments"]})
+    result["live_markers"] = mapped
     remaining = [
         MAX_AGE_SECONDS - (now - reading["timestamp"])
         for node in readings.values()
         for reading in node.values()
         if 0 <= now - reading["timestamp"] <= MAX_AGE_SECONDS
     ]
+    for observation in observations:
+        observed = observation["timestamp"]
+        if observed is not None and 0 <= now - observed <= MAX_AGE_SECONDS:
+            remaining.append(MAX_AGE_SECONDS - (now - observed))
     result["valid_for_seconds"] = max(
         0, min([1.5] + remaining) - (time.time() - now)
     )
-    response = jsonify(result)
+    return result
+
+
+@app.route('/api/prototype/live-routes')
+def api_live_routes():
+    if not system_enabled:
+        return jsonify(error="System off"), 503
+    response = jsonify(live_route_estimate())
     response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -1559,6 +1780,62 @@ def api_add_camera():
     socketio.emit('cameras_changed')
     return jsonify({"status": "created", "camera": camera.to_dict()}), 201
 
+def sync_camera_power(cam):
+    # Caller holds cam.lock. The stream is duplex, with a single state byte from the Pi.
+    for conn in tuple(cam.stream_connections):
+        try:
+            conn.sendall(b"1" if system_enabled and cam.enabled else b"0")
+        except OSError:
+            cam.stream_connections.discard(conn)
+            conn.close()
+
+
+@app.route("/api/system-power", methods=["GET", "POST"])
+def system_power():
+    global system_enabled, system_generation
+    with hardware_lock:
+        if request.method == "GET":
+            return jsonify(enabled=system_enabled)
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or type(data.get("enabled")) is not bool:
+            return jsonify(error="Expected boolean enabled"), 400
+        if request.headers.get("Sec-Fetch-Site") == "cross-site":
+            return jsonify(error="Use the local dashboard"), 403
+        if data["enabled"] == system_enabled:
+            return jsonify(enabled=system_enabled)
+        system_enabled = system_setting(data["enabled"])
+        system_generation += 1
+        for node in node_snapshot():
+            with node.lock:
+                node.test_mode = "disabled"
+                node.reset_commands()
+                node.system_on = None
+                node.current_sign = "OFF"
+                node.thermal_img = node.thermal = node.thermal_min = node.thermal_max = None
+                node.thermal_last = node.thermal_frame_last_epoch = None
+                node.route_thermal = node.route_thermal_last_epoch = None
+                node.blocked = False
+                if node.conn:
+                    node.write_control("SYSTEM_ON" if system_enabled else "SYSTEM_OFF")
+            socketio.emit("node_update", node.to_dict())
+        for cam in camera_snapshot():
+            with cam.lock:
+                cam.marker_generation += 1
+                cam.marker_frame = cam.marker_frame_epoch = cam.marker_detections = None
+                cam.marker_last_epoch = cam.marker_error = None
+                cam.tcp_frame = cam.latest_frame = cam.raw_frame = None
+                cam.raw_seen = 0
+                cam.tcp_seen = 0
+                cam.blocked = False
+                cam.debris_count = 0
+                cam.closest_debris = cam.last_seen = cam.last_seen_epoch = cam.error = None
+                sync_camera_power(cam)
+            socketio.emit("camera_update", cam.to_dict())
+        status = {"enabled": system_enabled}
+        socketio.emit("system_power", status)
+        return jsonify(status)
+
+
 def toggle_camera_enabled(cam):
     with cam.lock:
         enabled = not cam.enabled
@@ -1571,6 +1848,10 @@ def toggle_camera_enabled(cam):
                 if result.rowcount != 1:
                     raise RuntimeError(f"Camera {cam.id!r} is missing from the registry database")
         cam.enabled = enabled
+        cam.tcp_frame = cam.latest_frame = cam.raw_frame = None
+        cam.raw_seen = cam.tcp_seen = 0
+        cam.last_seen = cam.last_seen_epoch = None
+        sync_camera_power(cam)
         cam.marker_generation += 1
         cam.marker_frame = None
         cam.marker_last_epoch = None
@@ -1583,10 +1864,35 @@ def new_preview_frames(source, frame_attribute, poll_interval):
     while True:
         with source.lock:
             frame = getattr(source, frame_attribute)
-        if frame and frame is not previous:
+            if frame_attribute == "raw_frame" and not clean_frame_available(source):
+                frame = None
+        if system_enabled and frame and frame is not previous:
             previous = frame
             yield b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + frame + b'\r\n'
         time.sleep(poll_interval)
+
+
+def clean_frame_available(cam):
+    # Caller holds cam.lock.
+    return (system_enabled and cam.enabled and cam.raw_frame is not None
+            and 0 <= time.time() - cam.raw_seen <= 5)
+
+
+@app.get('/api/camera/<cam_id>/snapshot')
+def camera_snapshot_download(cam_id):
+    cam = get_camera(cam_id)
+    if not cam:
+        return "Camera not found", 404
+    with cam.lock:
+        if not clean_frame_available(cam):
+            return "No fresh camera frame available", 503, {"Cache-Control": "no-store"}
+        frame, seen = cam.raw_frame, cam.raw_seen
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(seen))
+    name = re.sub(r"[^A-Za-z0-9_-]", "_", cam.id)
+    return Response(frame, mimetype="image/jpeg", headers={
+        "Cache-Control": "no-store",
+        "Content-Disposition": f'attachment; filename="{name}_{stamp}.jpg"',
+    })
 
 
 @app.route('/api/camera/<cam_id>/feed')
@@ -1596,7 +1902,9 @@ def camera_feed(cam_id):
     if not cam:
         return "Camera not found", 404
 
-    return Response(new_preview_frames(cam, 'latest_frame', 0.1),
+    attribute = 'raw_frame' if request.args.get('raw') == '1' else 'latest_frame'
+    return Response(new_preview_frames(cam, attribute, 0.1),
+                    headers={'Cache-Control': 'no-store'},
                     mimetype='multipart/x-mixed-replace; boundary=frame')
 
 @app.route('/api/node/<node_id>/thermal')
@@ -1606,7 +1914,7 @@ def node_thermal(node_id):
     if not node:
         return "Node not found", 404
     with node.lock:
-        img = node.thermal_img
+        img = node.thermal_img if system_enabled else None
     if not img:
         return "No thermal data", 404
     return Response(img, mimetype='image/jpeg')
@@ -1658,9 +1966,6 @@ def api_command():
         for node in node_snapshot():
             with node.lock:
                 ok = node.send_command(command)
-                if ok:
-                    node.override = True
-                    node.override_command = command
             results[node.id]      = ok
             socketio.emit('node_update', node.to_dict())
         return jsonify({"status": "broadcast", "results": results})
@@ -1671,27 +1976,37 @@ def api_command():
             return jsonify({"error": "Node not found"}), 404
         with node.lock:
             ok = node.send_command(command)
-            if ok:
-                node.override = True
-                node.override_command = command
         socketio.emit('node_update', node.to_dict())
         if not ok:
-            return jsonify({"error": "Node is not available in active supervised test mode"}), 409
+            return jsonify({"error": "Hardware control is disabled or node is unavailable"}), 409
         return jsonify({"status": "sent", "sent": True})
 
-@app.route('/api/supervised-test', methods=['POST'])
-def supervised_test():
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict) or type(data.get("enabled")) is not bool:
-        return jsonify({"error": "Expected a node ID and boolean enabled"}), 400
-    node = get_node(data.get("node_id"))
-    if not node:
-        return jsonify({"error": "Node not found"}), 404
-    error = node.set_test_mode(data["enabled"])
-    socketio.emit('node_update', node.to_dict())
-    if error:
-        return jsonify({"error": error, "test_mode": node.test_mode}), 409
-    return jsonify({"test_mode": node.test_mode})
+@app.route('/api/hardware-control', methods=['GET', 'POST'])
+def hardware_control():
+    global hardware_enabled
+    with hardware_lock:
+        if request.method == "GET":
+            return jsonify(enabled=hardware_enabled)
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or type(data.get("enabled")) is not bool:
+            return jsonify(error="Expected boolean enabled"), 400
+        if request.headers.get("Sec-Fetch-Site") == "cross-site":
+            return jsonify(error="Use the local dashboard"), 403
+        if data["enabled"] and not system_enabled:
+            return jsonify(error="Turn the main system on first"), 409
+        hardware_enabled = data["enabled"]
+        failed = []
+        if hardware_enabled:
+            control_cycle()
+        else:
+            for node in node_snapshot():
+                if node.set_test_mode(False):
+                    failed.append(node.id)
+                socketio.emit("node_update", node.to_dict())
+        status = {"enabled": hardware_enabled, "unconfirmed": failed}
+        socketio.emit("hardware_control", status)
+        return jsonify(status)
+
 
 @app.route('/api/sound', methods=['POST'])
 def api_sound():
@@ -1716,34 +2031,41 @@ def api_sound():
         return jsonify({"error": "Node not found"}), 404
     sent = node.send_sound(track)
     if not sent:
-        return jsonify({"error": "Node is not available in active supervised test mode"}), 409
+        return jsonify({"error": "Hardware control is disabled or node is unavailable"}), 409
     return jsonify({"status": "sent", "track": track, "sent": True})
+
+def release_overrides(node_id):
+    with hardware_lock:
+        targets = node_snapshot() if node_id == "all" else [get_node(node_id)]
+        results = {}
+        for node in targets:
+            if node is None:
+                continue
+            with node.lock:
+                results[node.id] = bool(node.ready())
+                node.override = False
+                node.override_command = None
+        if any(results.values()):
+            control_cycle()
+            for node in targets:
+                with node.lock:
+                    results[node.id] = results[node.id] and bool(node.ready()) and not node.override
+        return results
+
 
 @app.route('/api/override/clear', methods=['POST'])
 def clear_override():
-    data    = request.json
-    node_id = data.get('node_id')
+    data = request.get_json(silent=True)
+    results = release_overrides(data.get("node_id") if isinstance(data, dict) else None)
+    if not results:
+        return jsonify(error="Node not found"), 404
+    return jsonify(results=results), 200 if any(results.values()) else 409
 
-    if node_id == 'all':
-        for node in node_snapshot():
-            with node.lock:
-                node.override = False
-            socketio.emit('node_update', node.to_dict())
-        return jsonify({"status": "all overrides cleared"})
 
-    node = get_node(node_id)
-    if not node:
-        return jsonify({"error": "Node not found"}), 404
-    with node.lock:
-        node.override = False
-    socketio.emit('node_update', node.to_dict())
-    return jsonify({"status": "override cleared"})
-
-# ─────────────────────────────────────────────
-# SOCKETIO EVENTS
-# ─────────────────────────────────────────────
 @socketio.on('connect')
 def on_connect():
+    emit("system_power", {"enabled": system_enabled})
+    emit("hardware_control", {"enabled": hardware_enabled})
     for node in node_snapshot():
         emit('node_update', node.to_dict())
     for cam in camera_snapshot():
@@ -1763,9 +2085,6 @@ def on_send_command(data):
     for node in target_nodes:
         with node.lock:
             ok = node.send_command(command)
-            if ok:
-                node.override = True
-                node.override_command = command
             results[node.id] = ok
         socketio.emit('node_update', node.to_dict())
     return {"results": results}
@@ -1785,13 +2104,7 @@ def on_play_sound(data):
 
 @socketio.on('clear_override')
 def on_clear_override(data):
-    node_id      = data.get('node_id')
-    target_nodes = node_snapshot() if node_id == 'all' else [get_node(node_id)]
-    target_nodes = [n for n in target_nodes if n]
-    for node in target_nodes:
-        with node.lock:
-            node.override = False
-        socketio.emit('node_update', node.to_dict())
+    return {"results": release_overrides(data.get("node_id") if isinstance(data, dict) else None)}
 
 @socketio.on('toggle_camera')
 def on_toggle_camera(data):
@@ -1920,11 +2233,16 @@ HTML_TEMPLATE = """
   .cameras-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 20px; margin-bottom: 32px; }
   .camera-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
   .camera-card.blocked-active { border-color: rgba(255,68,85,0.5); box-shadow: 0 0 20px rgba(255,68,85,0.15); }
+  .camera-tools:not([hidden]) { display:flex; justify-content:center; flex-wrap:wrap; gap:6px; padding:8px; }
+  .camera-tools button { background:transparent; color:var(--text); border:1px solid var(--border); border-radius:7px; padding:7px 10px; cursor:pointer; }
+  .camera-tools button[aria-pressed="true"] { color:var(--accent); border-color:currentColor; }
+  .camera-tools button:disabled { opacity:.5; cursor:default; }
+  .camera-tools [role=status]:not(:empty) { flex-basis:100%; text-align:center; font-size:12px; }
   .camera-card.camera-stale .camera-feed { opacity: 0.45; }
   .camera-header { padding: 14px 20px; background: var(--surface2); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
   .camera-name { font-weight: 600; font-size: 14px; }
   .camera-node { font-size: 11px; color: var(--muted); font-family: 'Share Tech Mono', monospace; }
-  .camera-feed { width: 100%; height: 220px; background: #000; object-fit: cover; display: block; }
+  .camera-feed { display: block; width: 100%; height: auto; aspect-ratio: auto 4 / 3; object-fit: contain; background: #05070a; }
   .camera-feed-placeholder { width: 100%; height: 220px; background: #0d1117; display: flex; align-items: center; justify-content: center; color: var(--muted); font-family: 'Share Tech Mono', monospace; font-size: 12px; }
   .camera-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--border); border-top: 1px solid var(--border); }
   .camera-stat { background: var(--surface); padding: 10px 14px; text-align: center; }
@@ -2062,7 +2380,7 @@ HTML_TEMPLATE = """
   .sensor-value.normal { color: var(--accent); }
   .sensor-value.danger { color: var(--danger); }
   .sensor-value.warn   { color: var(--warn); }
-  .camera-feed, .camera-feed-placeholder { height: 240px; }
+  .camera-feed-placeholder { height: 240px; }
   .toggle-cam-btn { background: var(--surface2); border-color: var(--border); }
   .toggle-cam-btn:hover { border-color: var(--accent); color: var(--accent); }
   .log-clear { background: var(--surface2); border-color: var(--border); }
@@ -2311,6 +2629,13 @@ HTML_TEMPLATE = """
         <h1>GaKuna</h1>
       </div>
     </div>
+    <div class="main-power">
+      <button id="system-switch" type="button" role="switch" aria-label="Main system power"
+              aria-checked="{{ 'true' if system_enabled else 'false' }}" onclick="changeSystemPower()">
+        <span class="power-track"></span><span id="system-label">System {{ 'on' if system_enabled else 'off' }}</span>
+      </button>
+      <span id="system-message" role="status"></span>
+    </div>
     <div class="status-bar">
       <div class="status-dot"></div>
       <span id="server-status" role="status">Connecting to server</span>
@@ -2366,7 +2691,7 @@ HTML_TEMPLATE = """
           <button type="button" class="model-tool-btn" id="building-all-paths" aria-pressed="true">All nodes</button>
           <label class="model-explode-toggle">
             <input type="checkbox" id="building-live-route">
-            Live temperature route
+            Live prototype route
           </label>
           <label class="model-explode-toggle">
             <input type="checkbox" id="building-heatmap">
@@ -2383,6 +2708,7 @@ HTML_TEMPLATE = """
           <div class="building-model-hint">Drag to orbit · scroll to zoom · Shift+drag to pan · click a node for details</div>
         </div>
         <p class="model-path-status" id="building-sign-source">Model signs show device reports.</p>
+        <p class="model-path-status" id="route-sign-preview" hidden></p>
         <section class="overview-summary" aria-label="Monitoring summary" aria-live="polite">
           <div class="overview-stat">
             <div class="overview-stat-label">Hottest live thermal area</div>
@@ -2492,16 +2818,11 @@ HTML_TEMPLATE = """
             </details>
           </details>
         </details>
-        <div class="model-node-list" aria-label="Select a node">
-          {% for marker in floor_map_nodes %}
-          <button type="button" class="model-node-pick" data-model-node-id="{{ marker.id }}">
-            <span class="model-node-dot" aria-hidden="true"></span>
-            <span class="model-node-label">Node {{ marker.label }}</span>
-            <span class="model-node-state">Loading</span>
-            <span class="model-node-area">{{ marker.area }}</span>
-          </button>
-          {% endfor %}
-        </div>
+        <section class="priority-panel" aria-label="Priority monitoring alerts">
+          <p class="eyebrow">PRIORITY QUEUE</p>
+          <h2>Monitoring alerts</h2>
+          <div id="priority-alerts" aria-live="polite">Waiting for node data.</div>
+        </section>
         <p class="map-note">Paths are prototype visualizations, not validated evacuation guidance. The normal view does not automatically reroute around reported blocks; simulated routing uses only the assumptions entered above.</p>
         <details class="map-2d-details">
           <summary>View original 2D floor plans</summary>
@@ -2542,6 +2863,26 @@ HTML_TEMPLATE = """
         </details>
       </section>
       <div class="monitoring-sidebar">
+      <section class="node-picker" aria-label="Node readings">
+        <p class="eyebrow">SELECT A NODE</p>
+        <div class="model-node-list" aria-label="Select a node">
+          {% for marker in floor_map_nodes | sort(attribute='floor', reverse=true) %}
+          <button type="button" class="model-node-pick" data-model-node-id="{{ marker.id }}">
+            <span class="model-node-dot" aria-hidden="true"></span>
+            <span class="model-node-label">Node {{ marker.label }}</span>
+            <span class="model-node-state">Loading</span>
+            <span class="model-node-area">{{ marker.area }}</span>
+            <span class="control-mode">Unknown</span>
+            <span class="node-readings">
+              <span>Temp <strong data-reading="temperature">—</strong></span>
+              <span>Humidity <strong data-reading="humidity">—</strong></span>
+              <span>Hotspot <strong data-reading="hotspot">—</strong></span>
+              <span data-distance hidden>Blockage <strong data-reading="distance">—</strong></span>
+            </span>
+          </button>
+          {% endfor %}
+        </div>
+      </section>
       <section class="selected-node-card" aria-live="polite">
         <p class="eyebrow">SELECTED NODE</p>
         <div class="selected-node-heading">
@@ -2554,7 +2895,7 @@ HTML_TEMPLATE = """
             <span>IP: <strong id="selected-node-ip">--</strong></span>
             <span>Firmware: <strong id="selected-node-firmware">--</strong></span>
             <span>Camera: <strong id="selected-camera-info">--</strong></span>
-            <span>Printed test images: <strong id="selected-marker-info">--</strong></span>
+            <span>Fire / blockage prints: <strong id="selected-marker-info">--</strong></span>
             <span>Last seen: <strong id="selected-node-seen">--</strong></span>
           </div>
         </div>
@@ -2573,15 +2914,22 @@ HTML_TEMPLATE = """
           <img id="selected-camera-feed" alt="Selected node ESP32-CAM view" style="display:none">
           <div class="overview-media-placeholder" id="selected-media-placeholder">Waiting for thermal data…</div>
         </div>
-        <details class="node-test-controls" id="selected-node-controls">
-          <summary>Signage and audio controls</summary>
-          <p>Manual supervised test controls for this node’s physical sign and speaker.</p>
-          <div class="node-controls">
-            <button type="button" class="btn btn-clear btn-sm" id="selected-test-toggle" disabled
-              onclick="toggleSupervisedTest(selectedNodeId)">Enable supervised test</button>
-            <span class="last-seen" id="selected-test-status" role="status">Select a node to use its controls.</span>
+        <template id="camera-actions">
+          <button type="button" data-mode="live" aria-pressed="true" title="Show detections">Live</button>
+          <button type="button" data-mode="raw" aria-pressed="false" title="Hide detections">Raw</button>
+          <button type="button" data-snapshot title="Download a clean JPEG without detections">Snapshot</button>
+          <span role="status"></span>
+        </template>
+        <div class="camera-tools" id="selected-camera-tools" hidden></div>
+        <section class="node-test-controls" id="selected-node-controls" aria-labelledby="selected-controls-title">
+          <h3 id="selected-controls-title">Signage and audio controls</h3>
+          <div class="control-summary">
+            <strong class="control-mode" id="selected-mode">Unknown</strong>
+            <span id="selected-test-status" role="status"></span>
           </div>
+          <p id="control-guidance">Choose a sign to override Auto. Audio plays once without changing the sign.</p>
           <h4 class="selected-control-heading" id="selected-sign-heading">Signage state</h4>
+          <p id="selected-direction-guide"></p>
           <div class="selected-sign-buttons" role="group" aria-labelledby="selected-sign-heading">
             <button type="button" class="btn btn-left selected-sign-button" data-selected-test-command disabled onclick="sendCommand(selectedNodeId, 'LEFT')">
               <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"/></svg>Left
@@ -2595,7 +2943,7 @@ HTML_TEMPLATE = """
           </div>
           <div class="node-controls" role="group" aria-label="Other signage controls">
             <button type="button" class="btn btn-off btn-sm" data-selected-test-command disabled onclick="sendCommand(selectedNodeId, 'OFF')">Off</button>
-            <button type="button" class="btn btn-clear btn-sm" data-selected-test-command disabled onclick="clearOverride(selectedNodeId)">Auto</button>
+            <button type="button" class="btn btn-clear btn-sm" id="selected-auto" data-selected-test-command disabled onclick="clearOverride(selectedNodeId)">Auto</button>
           </div>
           <h4 class="selected-control-heading">Play audio on node</h4>
           {% for group, tracks in [('Hallway directions', [1, 2, 6]), ('Stair directions', [4, 5]), ('Stop instruction', [3])] %}
@@ -2611,12 +2959,7 @@ HTML_TEMPLATE = """
             </div>
           </div>
           {% endfor %}
-        </details>
-      </section>
-      <section class="priority-panel" aria-label="Priority monitoring alerts">
-        <p class="eyebrow">PRIORITY QUEUE</p>
-        <h2>Monitoring alerts</h2>
-        <div id="priority-alerts" aria-live="polite">Waiting for node data.</div>
+        </section>
       </section>
       </div>
 
@@ -2634,9 +2977,9 @@ HTML_TEMPLATE = """
     <div class="screen-heading"><p class="eyebrow">FLEET MONITORING</p><h2>Node Information</h2><p>Inspect node readings and connection status. Device commands are for supervised testing only and may operate physical outputs.</p></div>
     <label class="node-search">Search nodes <input id="node-search" type="search" placeholder="Search node ID, name, or location"></label>
     <details class="broadcast-bar">
-      <summary>Supervised test broadcast controls</summary>
+      <summary>Broadcast controls</summary>
       <p>Commands can operate connected physical outputs when supervised testing is armed. Reported commands are not physical feedback.</p>
-      <span class="broadcast-label">Supervised test · Broadcast all</span>
+      <span class="broadcast-label">All ready nodes</span>
       <div class="btn-group">
         <button class="btn btn-left"  onclick="broadcastAll('LEFT')"><svg class="icon"><use href="#i-arrow-left"/></svg>Left</button>
         <button class="btn btn-right" onclick="broadcastAll('RIGHT')">Right<svg class="icon"><use href="#i-arrow-right"/></svg></button>
@@ -2665,7 +3008,7 @@ HTML_TEMPLATE = """
           <div class="sign-info">
             <div class="sign-label">Last requested sign (not physical feedback)</div>
             <div class="sign-state OFF" id="sign-state-{{ node.id }}">OFF</div>
-            <span class="auto-badge" id="mode-badge-{{ node.id }}"><svg class="icon"><use href="#i-rotate"/></svg>AUTO · DEMO</span>
+            <span class="auto-badge" id="mode-badge-{{ node.id }}"><svg class="icon"><use href="#i-rotate"/></svg>Waiting</span>
           </div>
         </div>
         <div class="sensor-grid">
@@ -2687,11 +3030,10 @@ HTML_TEMPLATE = """
           </div>
         </div>
         <details class="node-test-controls">
-        <summary>Supervised test controls</summary>
+        <summary>Signage and audio</summary>
         <p>Commands can operate physical outputs when armed; reported commands do not verify those outputs.</p>
         <div class="node-controls">
-          <button class="btn btn-clear btn-sm" id="test-btn-{{ node.id }}" onclick="toggleSupervisedTest('{{ node.id }}')">Enable supervised test</button>
-          <span class="last-seen" id="test-status-{{ node.id }}">TEST DISABLED</span>
+          <span class="last-seen" id="test-status-{{ node.id }}">Hardware off</span>
         </div>
         <div class="node-controls">
           <button class="btn btn-left btn-sm"  onclick="sendCommand('{{ node.id }}', 'LEFT')"><svg class="icon"><use href="#i-arrow-left"/></svg>Left</button>
@@ -2750,6 +3092,13 @@ HTML_TEMPLATE = """
       <h2>Settings &amp; Configuration</h2>
       <p>Register nodes and cameras. Settings are saved locally on this Raspberry Pi. Discovery does not verify physical outputs.</p>
     </div>
+    <section class="settings-card hardware-panel">
+      <h3>Hardware control</h3>
+      <label><input type="checkbox" role="switch" id="hardware-switch" onchange="changeHardware(this)" disabled>
+        Enable physical signage and audio</label>
+      <p id="hardware-status" role="status"></p>
+      <p>For supervised prototype tests only. Resets to off on server restart. Turning off requests STOP and may play the stop message. Reconnected nodes rejoin Auto after a fresh handshake.</p>
+    </section>
     <section class="discovery-section" aria-label="Device discovery">
     <div class="devices-header">
       <div>
@@ -2856,12 +3205,15 @@ HTML_TEMPLATE = """
     </div>
   </div>
 
-  <footer class="dashboard-footer">GaKuna research prototype · Local monitoring only · No automatic emergency activation or verified physical outputs</footer>
+  <footer class="dashboard-footer">GaKuna research prototype · Supervised hardware tests only · Device reports do not verify physical outputs</footer>
 </div>
 
 <script>
   const socket = io();
-  const SIGN_ICON_ID = { LEFT: 'i-arrow-left', RIGHT: 'i-arrow-right', STOP: 'i-octagon', OFF: 'i-power' };
+  let systemEnabled = {{ system_enabled | tojson }};
+  let hardwareEnabled = {{ hardware_enabled | tojson }};
+  let switchingHardware = false;
+  const SIGN_ICON_ID = { LEFT: 'i-arrow-left', RIGHT: 'i-arrow-right', STOP: 'i-octagon', CROSS: 'i-octagon', OFF: 'i-power' };
   const svgIcon = (id, cls = 'icon') => `<svg class="${cls}"><use href="#${id}"/></svg>`;
   const escapeHtml = value => String(value).replace(/[&<>"']/g, character => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -2875,6 +3227,8 @@ HTML_TEMPLATE = """
   let buildingRouteNodeId = null;
   let selectedMedia = 'thermal';
   const BUILDING_GRAPH = {{ building_graph | tojson }};
+  const SIGN_PREVIEW_MAP = {{ sign_preview_map | tojson }};
+  const PREVIEW_TRACKS = {{ sound_tracks | tojson }};
   const BUILDING_NODE_POSITIONS = Object.fromEntries(
     Object.entries(BUILDING_GRAPH.points).filter(([, point]) => point.sensor)
   );
@@ -2896,11 +3250,11 @@ HTML_TEMPLATE = """
   const heatmapControl = document.getElementById('building-heatmap');
   const prototypeLive = GakunaLive.create(
     BUILDING_GRAPH,
-    () => !prototypeSimulation.enabled() && (liveRouteControl.checked || heatmapControl.checked),
+    () => systemEnabled && !prototypeSimulation.enabled() && (liveRouteControl.checked || heatmapControl.checked),
     () => renderBuildingModel()
   );
   function updatePrototypeSource() {
-    liveRouteControl.disabled = prototypeSimulation.enabled();
+    liveRouteControl.disabled = !systemEnabled || prototypeSimulation.enabled();
     document.getElementById('building-heat-legend').hidden = !heatmapControl.checked;
     prototypeLive.refresh();
   }
@@ -2912,7 +3266,21 @@ HTML_TEMPLATE = """
   let buildingFaceLayer = null;
 
   // ── TABS ───────────────────────────────────
+  let previewTab = 'overview';
+
   function switchTab(name, btn) {
+    // Hidden MJPEG streams can exhaust the browser's per-host connections.
+    if (previewTab !== name) {
+      previewTab = name;
+      stopOverviewStreams();
+      document.querySelectorAll('.thermal-feed, .camera-feed').forEach(image => {
+        image.removeAttribute('src');
+        delete image.dataset.started;
+      });
+      if (name === 'cameras') overviewCameras.forEach(refreshCameraPreview);
+      if (name === 'thermal') Object.values(overviewNodes).forEach(updateThermalCard);
+      if (name === 'overview') renderSelectedMedia();
+    }
     document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     document.getElementById('tab-' + name).classList.add('active');
@@ -3236,13 +3604,8 @@ HTML_TEMPLATE = """
   function buildingSignState(id, simulation, route) {
     if (simulation) {
       if (route?.status === 'no_route') return 'STOP';
-      const next = BUILDING_ROUTE_POINTS[route?.points[1]];
-      if (!next) return null;
-      const position = BUILDING_NODE_POSITIONS[id];
-      const front = buildingSignFacing(position);
-      const lateral = (next.x - position.x) * front.y - (next.y - position.y) * front.x;
-      if (Math.abs(lateral) < 0.01) return null;
-      return lateral < 0 ? 'LEFT' : 'RIGHT';
+      if (route?.status === 'provisional') return null;
+      return SIGN_PREVIEW_MAP[id]?.[route?.points[1]]?.arrow || null;
     }
     const node = overviewNodes[id];
     return nodeFreshness(node) === 'online' ? node.reported_sign : null;
@@ -3309,11 +3672,12 @@ HTML_TEMPLATE = """
     context.strokeRect(-31, -9, 62, 18);
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    [['LEFT', '←'], ['STOP', 'STOP'], ['RIGHT', '→']].forEach(([mode, symbol], index) => {
+    const center = state === 'CROSS' ? ['CROSS', '✕'] : ['STOP', 'STOP'];
+    [['LEFT', '←'], center, ['RIGHT', '→']].forEach(([mode, symbol], index) => {
       const x = (index - 1) * 20;
       const active = state === mode;
       context.fillStyle = active
-        ? (mode === 'STOP' ? '#a62936' : provisional ? '#8a610b' : '#176746')
+        ? (index === 1 ? '#a62936' : provisional ? '#8a610b' : '#176746')
         : '#1c2733';
       context.fillRect(x - 9, -7, 18, 14);
       context.fillStyle = active ? '#fff' : '#8290a0';
@@ -3333,7 +3697,7 @@ HTML_TEMPLATE = """
     const live = liveRouteControl.checked;
     const result = simulation ? prototypeSimulation.result() : live ? prototypeLive.result() : null;
     const source = simulation ? (prototypeSimulation.replaying() ? 'RECORDED REPLAY' : 'SIMULATION')
-      : live ? 'LIVE TEMPERATURE' : 'SCHEMATIC';
+      : live ? 'LIVE PROTOTYPE' : 'SCHEMATIC';
     if ((simulation || live) && !result) {
       status.textContent = `${source} · ${simulation ? prototypeSimulation.message() : prototypeLive.message()}`;
       return;
@@ -3423,8 +3787,13 @@ HTML_TEMPLATE = """
     context.restore();
   }
 
-  function renderSimulatedBlockages(context, layout, floors) {
-    const result = prototypeSimulation.enabled() && prototypeSimulation.result();
+  function activeRouteEstimate() {
+    return prototypeSimulation.enabled() ? prototypeSimulation.result() :
+      liveRouteControl.checked ? prototypeLive.result() : null;
+  }
+
+  function renderRouteBlockages(context, layout, floors) {
+    const result = activeRouteEstimate();
     if (!result) return;
     BUILDING_ROUTE_EDGES.forEach(edge => {
       const edgeId = [edge.from, edge.to].sort().join('|');
@@ -3435,7 +3804,7 @@ HTML_TEMPLATE = """
       const start = { ...first, z: buildingFloorBase(first.floor) + 0.18 };
       const end = { ...second, z: buildingFloorBase(second.floor) + 0.18 };
       const line = drawBuildingRouteSegment(context, start, end, layout, '#f85149', true);
-      if (result.camera_simulation) return;
+      if (result.camera_simulation || result.live_markers) return;
       const x = (line.first.x + line.last.x) / 2;
       const y = (line.first.y + line.last.y) / 2;
       context.save();
@@ -3474,10 +3843,12 @@ HTML_TEMPLATE = """
     boxes.push({ x1, x2, y1, y2, z1, z2, kind, colors: buildingPalette(kind) });
   }
 
-  function addSimulatedCameraMarkers(boxes, labels, floors) {
-    const result = prototypeSimulation.enabled() && prototypeSimulation.result();
-    if (!result || !result.camera_simulation) return;
-    const fireSegments = new Set(result.camera_simulation.markers
+  function addCameraMarkers(boxes, labels, floors) {
+    const result = activeRouteEstimate();
+    const observations = result?.camera_simulation || result?.live_markers;
+    if (!observations) return;
+    const source = result.live_markers ? 'PRINTED' : 'SIM';
+    const fireSegments = new Set(observations.markers
       .filter(marker => marker.class === 'FIRE').map(marker => marker.segment));
     BUILDING_ROUTE_EDGES.forEach(edge => {
       const edgeId = [edge.from, edge.to].sort().join('|');
@@ -3496,8 +3867,8 @@ HTML_TEMPLATE = """
           point.y - 0.17, point.y + 0.17, base + 0.1, base + 0.5, kind);
         boxes[boxes.length - 1].floor = point.floor;
         labels.push({
-          text: blocked && fire ? 'SIM BLOCKAGE + FIRE IMAGE' :
-            blocked ? 'SIM BLOCKAGE' : 'SIM FIRE IMAGE',
+          text: source + (blocked && fire ? ' BLOCKAGE + FIRE IMAGE' :
+            blocked ? ' BLOCKAGE' : ' FIRE IMAGE'),
           x: point.x, y: point.y, z: base + 0.68,
           color: blocked ? '#ffb2ac' : '#ffd0a1'
         });
@@ -3710,15 +4081,28 @@ HTML_TEMPLATE = """
       const id = button.dataset.modelNodeId;
       const node = overviewNodes[id];
       const freshness = nodeFreshness(node);
-      const cameraBlocked = overviewCameras.some(camera =>
-        camera.node_id === id && cameraFreshness(camera) === 'online' && camera.blocked
+      const cameras = overviewCameras.filter(camera =>
+        camera.node_id === id && cameraFreshness(camera) === 'online'
       );
-      const blocked = freshness === 'online' && ((node && node.blocked) || cameraBlocked);
+      const blocked = (freshness === 'online' && node.blocked) || cameras.some(camera => camera.blocked);
+      const distances = cameras.map(camera => camera.closest_debris)
+        .filter(value => Number.isFinite(value) && value > 0);
+      const setReading = (key, value, unit) => {
+        const field = button.querySelector(`[data-reading="${key}"]`);
+        const text = Number.isFinite(value) ? value.toFixed(1) + unit : '—';
+        if (field.textContent !== text) field.textContent = text;
+      };
+      setReading('temperature', readingFreshness(node, 'temperature_age_seconds') === 'online' ? node.temperature : null, ' °C');
+      setReading('humidity', freshness === 'online' ? node.humidity : null, '%');
+      setReading('hotspot', readingFreshness(node, 'thermal_frame_age_seconds') === 'online' ? node.thermal_max : null, ' °C');
+      button.querySelector('[data-distance]').hidden = !distances.length;
+      setReading('distance', distances.length ? Math.min(...distances) : null, ' cm');
       button.classList.remove('online', 'stale', 'offline', 'blocked');
       button.classList.add(freshness === 'unregistered' ? 'offline' : freshness);
       if (blocked) button.classList.add('blocked');
-      button.classList.toggle('selected', id === buildingRouteNodeId);
-      button.setAttribute('aria-pressed', id === buildingRouteNodeId ? 'true' : 'false');
+      showControlMode(button.querySelector('.control-mode'), node);
+      button.classList.toggle('selected', id === selectedNodeId);
+      button.setAttribute('aria-pressed', id === selectedNodeId ? 'true' : 'false');
       button.querySelector('.model-node-state').textContent = blocked ? 'Blocked' :
         freshness === 'unregistered' ? 'Not registered' :
         freshness === 'online' ? 'Online' :
@@ -3781,13 +4165,45 @@ HTML_TEMPLATE = """
     });
   }
 
+  function destinationLabel(point) {
+    if (point === 'floor1_hall_mid') return 'Exit';
+    if (point === 'floor2_mid_stairs') return 'Middle stairs';
+    if (point.endsWith('_stairs')) return 'Stairs';
+    return point.replace('node_', 'Node ');
+  }
+
+  function signPreviewText(nodeId, route) {
+    const next = route.points[1];
+    const mapping = SIGN_PREVIEW_MAP[nodeId]?.[next];
+    if (route.status === 'no_route') return 'No route · STOP · ' + PREVIEW_TRACKS[3];
+    if (route.status === 'provisional') return 'Uncertain route · Direction withheld';
+    if (!mapping) return 'No sign mapping for ' + destinationLabel(next);
+    const sign = mapping.arrow === 'CROSS' ? 'Red ✕ · Middle stairs' :
+      mapping.arrow + ' toward ' + destinationLabel(next);
+    return sign + ' · Audio “' + PREVIEW_TRACKS[mapping.track] + '”';
+  }
+
+  function renderSignPreview() {
+    const panel = document.getElementById('route-sign-preview');
+    const estimate = activeRouteEstimate();
+    const route = estimate?.routes[selectedNodeId];
+    panel.hidden = !route;
+    if (!route) return;
+    const prefix = 'Preview only · ' + selectedNodeId.replace('_', ' ') + ' · ';
+    panel.textContent = prefix + signPreviewText(selectedNodeId, route);
+  }
+
   function renderBuildingModel() {
     renderBuildingNodeList();
+    renderSignPreview();
     document.getElementById('building-all-paths').setAttribute('aria-pressed', String(!buildingRouteNodeId));
     const simulation = prototypeSimulation.enabled();
     document.getElementById('building-sign-source').textContent = simulation
       ? `Model signs · ${prototypeSimulation.replaying() ? 'Recorded simulation' : 'Simulated states'}`
       : 'Model signs · Device-reported states (software feedback)';
+    if (systemEnabled && hardwareEnabled) {
+      document.getElementById('building-sign-source').textContent += ' · Hardware enabled on live data';
+    }
     const canvas = document.getElementById('building-model-canvas');
     if (!canvas) return;
     const bounds = canvas.getBoundingClientRect();
@@ -3811,7 +4227,7 @@ HTML_TEMPLATE = """
     const boxes = [];
     const labels = [];
     floors.forEach(floor => createBuildingLevel(floor, boxes, labels));
-    addSimulatedCameraMarkers(boxes, labels, floors);
+    addCameraMarkers(boxes, labels, floors);
     const faces = boxes.flatMap(box => buildingBoxFaces(box, layout, floors));
     addHeatmapFaces(faces, layout, floors);
     faces.sort((left, right) => {
@@ -3841,7 +4257,7 @@ HTML_TEMPLATE = """
     } else {
       drawBuildingFaces(context, upperFaces, false);
     }
-    renderSimulatedBlockages(context, layout, floors);
+    renderRouteBlockages(context, layout, floors);
     renderBuildingPath(context, layout, floors);
     labels.forEach(label => drawBuildingLabel(context, label, layout));
 
@@ -3910,12 +4326,18 @@ HTML_TEMPLATE = """
   }
 
   // ── SOCKET ─────────────────────────────────
+  renderSystemPower();
+  socket.on('system_power', applySystemPower);
+  socket.on('hardware_control', applyHardwareStatus);
   socket.on('connect', () => {
+    renderHardwareSwitch();
     document.getElementById('server-status').textContent = 'Server connected';
     document.querySelector('.status-dot').classList.add('connected');
     addLog('Connected to GaKuna server', 'conn');
   });
   socket.on('disconnect', () => {
+    renderHardwareSwitch();
+    scheduleOverviewRender();
     document.getElementById('server-status').textContent = 'Server disconnected · data may be stale';
     document.querySelector('.status-dot').classList.remove('connected');
     addLog('Disconnected from server', 'err');
@@ -3962,6 +4384,18 @@ HTML_TEMPLATE = """
   }).catch(error => addLog(`Overview data error: ${error.message}`, 'err'));
 
   // ── NODE CARDS ─────────────────────────────
+  function lastSeenText(device) {
+    const age = device?.last_seen_age_seconds;
+    if (!Number.isFinite(age) || !Number.isFinite(device.__receivedAt)) return '--';
+    const seconds = Math.floor(age + Math.max(0, Date.now() - device.__receivedAt) / 1000);
+    if (seconds < 5) return 'just now';
+    const [scale, unit] = seconds < 60 ? [1, 'sec'] :
+      seconds < 3600 ? [60, 'min'] :
+      seconds < 86400 ? [3600, 'hour'] : [86400, 'day'];
+    const count = Math.floor(seconds / scale);
+    return `${count} ${unit}${count === 1 ? '' : 's'} ago`;
+  }
+
   function nodeFreshness(node) {
     if (!node) return 'unregistered';
     if (!node.connected) return 'offline';
@@ -3992,6 +4426,8 @@ HTML_TEMPLATE = """
   }
 
   function refreshNodeCardStatus(node) {
+    const lastSeen = document.getElementById(`lastseen-${node.id}`);
+    if (lastSeen) lastSeen.textContent = lastSeenText(node);
     const card = document.getElementById(`card-${node.id}`);
     if (!card) return;
     const freshness = nodeFreshness(node);
@@ -4016,19 +4452,21 @@ HTML_TEMPLATE = """
   }
 
   function updateCameraStatus(camera) {
+    const seenEl = document.getElementById(`cam-seen-${camera.id}`);
+    if (seenEl) seenEl.textContent = lastSeenText(camera);
     const statusEl = document.getElementById(`cam-status-${camera.id}`);
     const markerEl = document.getElementById(`cam-marker-${camera.id}`);
     const card = document.getElementById(`cam-card-${camera.id}`);
-    if (markerEl) markerEl.textContent = `Printed test images: ${printedMarkerStatus(camera)}`;
+    if (markerEl) markerEl.textContent = `Fire / blockage prints: ${printedMarkerStatus(camera)}`;
     if (!statusEl) return;
     const freshness = cameraFreshness(camera);
     const isBlocked = freshness === 'online' && camera.blocked;
     statusEl.className = isBlocked ? 'blocked-badge' :
       freshness === 'online' ? 'clear-badge' :
       freshness === 'stale' ? 'stale-badge' : 'disabled-badge';
-    statusEl.textContent = isBlocked ? 'DEBRIS: BLOCKED' :
-      freshness === 'online' ? 'DEBRIS: NOT REPORTED' :
-      freshness === 'stale' ? 'DEBRIS: STALE' : 'DEBRIS: DISABLED';
+    statusEl.textContent = isBlocked ? 'BLOCKAGE: POSSIBLE' :
+      freshness === 'online' ? 'BLOCKAGE: NOT REPORTED' :
+      freshness === 'stale' ? 'BLOCKAGE: STALE' : 'BLOCKAGE: DISABLED';
     if (card) card.classList.toggle('blocked-active', isBlocked);
     if (card) card.classList.toggle('camera-stale', freshness !== 'online');
   }
@@ -4036,7 +4474,8 @@ HTML_TEMPLATE = """
   function printedMarkerStatus(camera) {
     if (!camera) return 'No camera';
     const marker = camera.printed_markers;
-    if (!marker || marker.status === 'disabled') return 'Disabled';
+    if (!systemEnabled || !camera.enabled) return 'Paused';
+    if (!marker || marker.status === 'disabled') return 'No references loaded';
     if (marker.status === 'error') return `Error: ${marker.error || 'recognition failed'}`;
     const age = Number(marker.age_seconds) + (Date.now() - camera.__receivedAt) / 1000;
     if (cameraFreshness(camera) !== 'online' || marker.status !== 'matched' ||
@@ -4066,7 +4505,6 @@ HTML_TEMPLATE = """
     const tempEl    = document.getElementById(`temp-${node.id}`);
     const humidityEl = document.getElementById(`humidity-${node.id}`);
     const blockedEl = document.getElementById(`blocked-${node.id}`);
-    const lastSeen  = document.getElementById(`lastseen-${node.id}`);
     const firmwareEl = document.getElementById(`firmware-${node.id}`);
     const ipEl = document.getElementById(`node-ip-${node.id}`);
     if (!card) {
@@ -4080,17 +4518,14 @@ HTML_TEMPLATE = """
     card.classList.toggle('connected', freshness === 'online');
     card.classList.toggle('stale', freshness === 'stale');
 
-    const sign = node.current_sign || 'OFF';
+    const sign = node.reported_sign || 'UNKNOWN';
     signIcon.className   = `sign-icon ${sign}`;
     signIcon.innerHTML   = svgIcon(SIGN_ICON_ID[sign] || 'i-power');
     signState.className  = `sign-state ${sign}`;
     signState.textContent = sign;
 
     card.classList.toggle('override-active', node.override);
-    modeBadge.className   = node.override ? 'override-badge' : 'auto-badge';
-    modeBadge.innerHTML   = node.test_mode !== 'active' ? 'TEST DISABLED / PENDING' : node.override
-      ? svgIcon('i-alert') + 'OVERRIDE'
-      : svgIcon('i-rotate') + 'AUTO · DEMO';
+    modeBadge.textContent = controlMode(node);
 
     if (node.temperature != null) {
       tempEl.textContent = parseFloat(node.temperature).toFixed(1);
@@ -4106,7 +4541,6 @@ HTML_TEMPLATE = """
       blockedEl.textContent = node.blocked ? 'YES' : 'NO';
       blockedEl.className   = 'sensor-value ' + (node.blocked ? 'danger' : 'normal');
     }
-    if (node.last_seen) lastSeen.textContent = node.last_seen;
     if (firmwareEl) firmwareEl.textContent = `Firmware: ${node.firmware_version || '--'}`;
     if (ipEl) ipEl.textContent = `${node.ip || 'DHCP'}:${node.port || 5001}`;
 
@@ -4212,6 +4646,9 @@ HTML_TEMPLATE = """
         freshness === 'stale' ? 'Stale data' :
         freshness === 'online' ? 'Online' : 'Offline';
     });
+    document.querySelectorAll('.broadcast-bar button').forEach(button => {
+      button.disabled = !Object.values(overviewNodes).some(canControl);
+    });
     overviewCameras.forEach(updateCameraStatus);
     Object.values(overviewNodes).forEach(node => {
       refreshNodeCardStatus(node);
@@ -4272,7 +4709,7 @@ HTML_TEMPLATE = """
     document.getElementById('selected-camera-info').textContent =
       camera ? `${camera.id} · ${camera.ip || 'IP unknown'}${camera.enabled ? '' : ' · disabled'}` : 'None registered';
     document.getElementById('selected-marker-info').textContent = printedMarkerStatus(camera);
-    document.getElementById('selected-node-seen').textContent = node?.last_seen || '--';
+    document.getElementById('selected-node-seen').textContent = lastSeenText(node);
     document.getElementById('selected-node-ambient').textContent =
       node?.temperature == null ? '--' : `${Number(node.temperature).toFixed(1)} °C${readingFreshness(node, 'temperature_age_seconds') === 'online' ? '' : ' (not current)'}`;
     document.getElementById('selected-node-humidity').textContent =
@@ -4286,23 +4723,68 @@ HTML_TEMPLATE = """
   }
 
   function renderSelectedNodeControls() {
-    const node = buildingRouteNodeId ? overviewNodes[selectedNodeId] : null;
-    const online = nodeFreshness(node) === 'online';
-    const testing = node?.test_mode === 'pending' || node?.test_mode === 'active';
-    const active = online && node.test_mode === 'active' && node.reported_armed === true;
-    const toggle = document.getElementById('selected-test-toggle');
-    toggle.disabled = !online || (!testing && (node.control_protocol !== 1 || node.reported_armed !== false));
-    toggle.textContent = testing ? 'Stop supervised test' : 'Enable supervised test';
-    const status = document.getElementById('selected-test-status');
-    status.textContent = !buildingRouteNodeId ? 'Select a node to use its controls.'
-      : !online ? 'Node offline, stale, or unregistered.'
-      : `Test ${node.test_mode || 'disabled'} · Reported sign: ${node.reported_sign || 'unknown'}`;
-    document.querySelectorAll('[data-selected-test-command]').forEach(button => {
-      button.disabled = !active;
+    const destinations = Object.entries(SIGN_PREVIEW_MAP[selectedNodeId] || {});
+    const guide = ['LEFT', 'RIGHT'].map(arrow => {
+      const labels = destinations.filter(([, entry]) => entry.arrow === arrow)
+        .map(([point]) => destinationLabel(point));
+      const label = labels.join(', ') || 'Unmapped';
+      return arrow === 'LEFT' ? '← ' + label : label + ' →';
     });
+    document.getElementById('selected-direction-guide').textContent = guide.join(' · ');
+    const node = overviewNodes[selectedNodeId];
+    showControlMode(document.getElementById('selected-mode'), node);
+    document.getElementById('selected-test-status').textContent = controlDetail(node);
+    document.getElementById('selected-auto').textContent = node?.override ? 'Return to Auto' : 'Auto';
+    document.getElementById('control-guidance').textContent = !systemEnabled
+      ? 'System off · Signs, audio and imaging paused.' : prototypeSimulation.enabled()
+      ? 'Simulation and replay cannot operate devices. Any enabled hardware continues using live data.'
+      : !hardwareEnabled ? 'Enable hardware control in Settings for a supervised test.'
+      : 'Choose a sign to override Auto. Audio plays once. Acknowledgment confirms software state only.';
+    setCommandAvailability(document.getElementById('selected-node-controls'), node);
+  }
+
+  function cameraSource(id, tools) {
+    return '/api/camera/' + encodeURIComponent(id) + '/feed' +
+      (tools.dataset.mode === 'raw' ? '?raw=1' : '');
+  }
+
+  function setupCameraTools(tools, id, refresh) {
+    if (tools.dataset.camera === id) return;
+    tools.dataset.camera = id;
+    tools.dataset.mode = 'live';
+    tools.replaceChildren(document.getElementById('camera-actions').content.cloneNode(true));
+    const modes = tools.querySelectorAll('[data-mode]');
+    const status = tools.querySelector('[role=status]');
+    modes.forEach(button => button.onclick = () => {
+      tools.dataset.mode = button.dataset.mode;
+      modes.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+      status.textContent = '';
+      refresh();
+    });
+    const snapshot = tools.querySelector('[data-snapshot]');
+    snapshot.onclick = async () => {
+      snapshot.disabled = true;
+      status.textContent = '';
+      try {
+        const response = await fetch('/api/camera/' + encodeURIComponent(id) + '/snapshot', {cache:'no-store'});
+        if (!response.ok) throw new Error('No fresh frame available. Check the camera connection.');
+        const link = document.createElement('a');
+        link.download = response.headers.get('Content-Disposition')?.split('"')[1] || id + '.jpg';
+        link.href = URL.createObjectURL(await response.blob());
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        snapshot.disabled = false;
+      }
+    };
   }
 
   function renderSelectedMedia() {
+    if (previewTab !== 'overview') return;
+    const tools = document.getElementById('selected-camera-tools');
+    tools.hidden = true;
     const thermalImage = document.getElementById('selected-thermal-feed');
     const cameraImage = document.getElementById('selected-camera-feed');
     const placeholder = document.getElementById('selected-media-placeholder');
@@ -4310,6 +4792,10 @@ HTML_TEMPLATE = """
     cameraImage.style.display = 'none';
     placeholder.style.display = 'flex';
 
+    if (!systemEnabled) {
+      placeholder.textContent = 'System off · Imaging paused';
+      return;
+    }
     if (selectedMedia === 'thermal') {
       const node = overviewNodes[selectedNodeId];
       if (!node || !node.has_thermal) {
@@ -4356,7 +4842,9 @@ HTML_TEMPLATE = """
       placeholder.textContent = `ESP32-CAM is stale or offline. Last frame: ${camera.last_seen || 'unknown'}.`;
       return;
     }
-    const source = `/api/camera/${encodeURIComponent(camera.id)}/feed`;
+    tools.hidden = false;
+    setupCameraTools(tools, camera.id, renderSelectedMedia);
+    const source = cameraSource(camera.id, tools);
     if (cameraImage.dataset.source !== source) {
       cameraImage.dataset.source = source;
       cameraImage.dataset.failed = '';
@@ -4369,8 +4857,10 @@ HTML_TEMPLATE = """
       };
       cameraImage.onload = () => {
         cameraImage.dataset.loaded = '1';
+        cameraImage.style.display = 'block';
         placeholder.style.display = 'none';
       };
+      cameraImage.removeAttribute('src');
       cameraImage.src = source;
     }
     if (cameraImage.dataset.failed) {
@@ -4498,7 +4988,7 @@ HTML_TEMPLATE = """
     document.getElementById(`t-last-${node.id}`).textContent =
       `MLX90640 thermal camera · Last frame: ${node.thermal_last || 'unknown'}`;
 
-    if (node.has_thermal) {
+    if (previewTab === 'thermal' && systemEnabled && node.has_thermal) {
       if (!img.dataset.started) {
         img.dataset.started = '1';
         img.onload = () => { ph.style.display = 'none'; };
@@ -4522,8 +5012,44 @@ HTML_TEMPLATE = """
   // ── CAMERA CARDS ───────────────────────────
   const cameraCards = {};
 
+  function refreshCameraPreview(cam) {
+    const card = cameraCards[cam.id];
+    const tools = card.querySelector('.camera-tools');
+    const image = card.querySelector('.camera-feed');
+    const placeholder = card.querySelector('.camera-feed-placeholder');
+    tools.hidden = !systemEnabled || !cam.enabled;
+    if (previewTab !== 'cameras' || tools.hidden) {
+      placeholder.textContent = 'Camera offline or disabled';
+      image.removeAttribute('src');
+      image.style.display = 'none';
+      placeholder.style.display = 'flex';
+      return;
+    }
+    setupCameraTools(tools, cam.id, () => {
+      const current = overviewCameras.find(item => item.id === cam.id);
+      if (current) refreshCameraPreview(current);
+    });
+    const source = cameraSource(cam.id, tools);
+    if (image.getAttribute('src') === source) return;
+    image.removeAttribute('src');
+    image.style.display = 'none';
+    placeholder.style.display = 'flex';
+    placeholder.textContent = 'Connecting to camera…';
+    image.onload = () => {
+      image.style.display = 'block';
+      placeholder.style.display = 'none';
+    };
+    image.onerror = () => {
+      image.removeAttribute('src');
+      image.style.display = 'none';
+      placeholder.style.display = 'flex';
+      placeholder.textContent = 'Camera unavailable. Waiting for a new frame…';
+    };
+    image.src = source;
+  }
+
   function updateCameraCard(cam) {
-    cam.__receivedAt = Date.now();
+    cam.__receivedAt ??= Date.now();
     const cameraIndex = overviewCameras.findIndex(item => item.id === cam.id);
     if (cameraIndex === -1) overviewCameras.push(cam);
     else overviewCameras[cameraIndex] = cam;
@@ -4547,20 +5073,19 @@ HTML_TEMPLATE = """
             ${cam.enabled ? 'Disable' : 'Enable'}
           </button>
         </div>
-        <img class="camera-feed" id="feed-${cam.id}"
-             src="/api/camera/${cam.id}/feed"
-             onerror="this.style.display='none';document.getElementById('placeholder-${cam.id}').style.display='flex'">
+        <img class="camera-feed" id="feed-${cam.id}" alt="ESP32-CAM preview">
         <div class="camera-feed-placeholder" id="placeholder-${cam.id}" style="display:none">
           Camera offline or disabled
         </div>
+        <div class="camera-tools"></div>
         <div class="camera-stats">
           <div class="camera-stat">
             <div class="camera-stat-value" id="cam-debris-${cam.id}">--</div>
-            <div class="camera-stat-label">Debris</div>
+            <div class="camera-stat-label">Dark regions</div>
           </div>
           <div class="camera-stat">
             <div class="camera-stat-value" id="cam-dist-${cam.id}">--</div>
-            <div class="camera-stat-label">Closest cm</div>
+            <div class="camera-stat-label">Est. distance (cm)</div>
           </div>
           <div class="camera-stat">
             <div class="camera-stat-value" id="cam-seen-${cam.id}">--</div>
@@ -4568,10 +5093,10 @@ HTML_TEMPLATE = """
           </div>
         </div>
         <div class="camera-footer">
-          <span class="stale-badge" id="cam-status-${cam.id}">DEBRIS: UNKNOWN</span>
+          <span class="stale-badge" id="cam-status-${cam.id}">BLOCKAGE: UNKNOWN</span>
           <span style="font-size:10px;color:var(--muted)" id="cam-error-${cam.id}"></span>
         </div>
-        <p class="map-note" id="cam-marker-${cam.id}">Printed test images: Unknown</p>
+        <p class="map-note" id="cam-marker-${cam.id}">Fire / blockage prints: Unknown</p>
       `;
       card.querySelector('.camera-name').textContent = cam.name;
       card.querySelector('.camera-node').textContent = `Monitoring: ${cam.node_id} · ${cam.id}`;
@@ -4582,9 +5107,9 @@ HTML_TEMPLATE = """
 
     // Update values
     const card    = cameraCards[cam.id];
+    refreshCameraPreview(cam);
     const debrisEl = document.getElementById(`cam-debris-${cam.id}`);
     const distEl   = document.getElementById(`cam-dist-${cam.id}`);
-    const seenEl   = document.getElementById(`cam-seen-${cam.id}`);
     const errorEl  = document.getElementById(`cam-error-${cam.id}`);
     const toggleButton = card.querySelector('.toggle-cam-btn');
 
@@ -4593,7 +5118,6 @@ HTML_TEMPLATE = """
     if (cameraNode) cameraNode.textContent = `Monitoring: ${cam.node_id} · ${cam.id} · ${cam.ip || 'IP unknown'}`;
     if (debrisEl) debrisEl.textContent = cam.debris_count ?? '--';
     if (distEl)   distEl.textContent   = cam.closest_debris ? `${cam.closest_debris}` : '--';
-    if (seenEl)   seenEl.textContent   = cam.last_seen ?? '--';
 
     if (errorEl) errorEl.textContent = cam.error ?? '';
 
@@ -4601,7 +5125,7 @@ HTML_TEMPLATE = """
 
     const currentlyBlocked = cameraFreshness(cam) === 'online' && cam.blocked;
     if (currentlyBlocked && !cam.__loggedBlocked) {
-      addLog(`Camera ${cam.name} detected blockage -> Node ${cam.node_id} set to STOP`, 'cam');
+      addLog(`Camera ${cam.name} reported blockage at ${cam.node_id}`, 'cam');
     }
     cam.__loggedBlocked = currentlyBlocked;
   }
@@ -4679,66 +5203,176 @@ HTML_TEMPLATE = """
   }
 
   // ── NODE CONTROLS ──────────────────────────
+  function canControl(node) {
+    return systemEnabled && socket.connected && hardwareEnabled && !prototypeSimulation.enabled() &&
+      nodeFreshness(node) === 'online' && node.test_mode === 'active' && node.reported_armed;
+  }
+
+  function controlMode(node) {
+    if (!systemEnabled) return 'System off';
+    if (!node || !socket.connected) return 'Unknown';
+    if (nodeFreshness(node) !== 'online') return node.connected ? 'Stale' : 'Offline';
+    if (!hardwareEnabled) return 'Hardware off';
+    if (node.control_protocol !== 3) return 'Firmware required';
+    if (node.test_mode !== 'active') return 'Waiting';
+    return node.override ? 'Manual override' : 'Auto';
+  }
+
+  function showControlMode(el, node) {
+    const mode = controlMode(node);
+    el.dataset.mode = mode;
+    const active = mode === 'Auto' || mode === 'Manual override';
+    const sign = active ? node.reported_sign : null;
+    el.dataset.sign = sign || '';
+    el.textContent = active ? mode + ' · ' + (sign || 'Unknown') +
+      (node.sign_acknowledged ? '' : ' · Pending') : mode;
+  }
+
+  function controlDetail(node) {
+    if (!node || !socket.connected || nodeFreshness(node) !== 'online') return 'Waiting for fresh telemetry';
+    if (!systemEnabled) return node.system_on === false ? 'Off acknowledged' : 'Off requested · Awaiting node';
+    if (!hardwareEnabled) return 'Physical control disabled';
+    if (node.control_protocol !== 3) return 'Requires ESP32 protocol 3';
+    if (node.test_mode !== 'active') return 'Waiting for device readiness';
+    const destination = node.destination ? ' to ' + destinationLabel(node.destination) : '';
+    const ack = node.sign_acknowledged ? 'Acknowledged' : 'Awaiting acknowledgment';
+    const audio = !node.audio_ready ? ' · Audio unavailable' : node.sound_pending ? ' · Audio pending' : '';
+    const request = node.current_sign === 'CROSS' ? 'Red cross + Go down' : node.current_sign;
+    return node.decision + destination + ' · Requested ' + request + ' · ' + ack + audio;
+  }
+
+  function setCommandAvailability(container, node) {
+    container?.querySelectorAll('button').forEach(button => {
+      button.disabled = !canControl(node) ||
+        (button.getAttribute('onclick')?.startsWith('playSound') && !node.audio_ready);
+    });
+  }
+
   function updateSupervisedStatus(node) {
-    const button = document.getElementById(`test-btn-${node.id}`);
-    const status = document.getElementById(`test-status-${node.id}`);
-    if (button) button.textContent = node.test_mode === 'disabled'
-      ? 'Enable supervised test' : 'Stop supervised test';
-    if (status) {
-      const online = nodeFreshness(node) === 'online';
-      const reported = online ? node.reported_sign || 'unknown' : 'unknown';
-      const state = online ? (node.test_mode || 'disabled').toUpperCase() : 'STALE / OFFLINE';
-      status.textContent = `TEST ${state} · Node-reported command: ${reported} (not physical feedback)`;
+    const status = document.getElementById('test-status-' + node.id);
+    if (!status) return;
+    status.textContent = controlDetail(node);
+    setCommandAvailability(status.closest('.node-test-controls'), node);
+    const badge = document.getElementById('mode-badge-' + node.id);
+    badge.className = 'control-mode';
+    showControlMode(badge, node);
+  }
+
+  function renderSystemPower() {
+    document.body.classList.toggle('system-off', !systemEnabled);
+    document.getElementById('system-switch').setAttribute('aria-checked', String(systemEnabled));
+    document.getElementById('system-label').textContent = systemEnabled ? 'System on' : 'System off';
+    document.getElementById('system-message').textContent = systemEnabled ? '' :
+      (hardwareEnabled ? 'Paused · Auto resumes on restart' : 'Signs and imaging paused');
+    liveRouteControl.disabled = !systemEnabled || prototypeSimulation.enabled();
+  }
+
+  function applySystemPower(state) {
+    const changed = systemEnabled !== state.enabled;
+    systemEnabled = state.enabled;
+    renderSystemPower();
+    renderHardwareSwitch();
+    if (!changed) return;
+    stopOverviewStreams();
+    document.querySelectorAll('.thermal-feed, .camera-feed').forEach(img => {
+      img.removeAttribute('src');
+      delete img.dataset.started;
+    });
+    overviewCameras.forEach(camera => {
+      if (cameraCards[camera.id]) updateCameraCard({...camera, stale:true});
+    });
+    updatePrototypeSource();
+    scheduleOverviewRender();
+  }
+
+  async function changeSystemPower() {
+    const button = document.getElementById('system-switch');
+    if (!systemEnabled && hardwareEnabled && !confirm('Resume the system and live hardware control?')) return;
+    button.disabled = true;
+    try {
+      const response = await fetch('/api/system-power', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({enabled: !systemEnabled})
+      });
+      if (!response.ok) throw new Error('Power change failed');
+      applySystemPower(await response.json());
+    } catch (error) {
+      document.getElementById('system-message').textContent = 'Power unconfirmed · Check server';
+    } finally {
+      button.disabled = false;
     }
   }
-  async function toggleSupervisedTest(nodeId) {
-    const node = overviewNodes[nodeId];
-    if (!node) {
-      addLog(`No node data for ${nodeId}`, 'err');
+
+  function renderHardwareSwitch() {
+    const toggle = document.getElementById('hardware-switch');
+    toggle.checked = hardwareEnabled;
+    toggle.disabled = switchingHardware || ((!systemEnabled || !socket.connected) && !hardwareEnabled);
+    document.getElementById('hardware-status').textContent = !systemEnabled
+      ? (hardwareEnabled ? 'Paused · Auto will resume when the main system turns on.' : 'System off')
+      : !socket.connected
+      ? 'Server connection unavailable. Hardware state unknown.'
+      : hardwareEnabled ? 'On · Live routing only. Uncertain routes hold STOP.' : 'Off · Monitoring only';
+  }
+
+  function applyHardwareStatus(state) {
+    hardwareEnabled = state.enabled;
+    renderSystemPower();
+    renderHardwareSwitch();
+    scheduleOverviewRender();
+  }
+
+  async function changeHardware(toggle) {
+    const enabled = toggle.checked;
+    if (enabled && !window.confirm('Enable all compatible nodes for a supervised hardware test? Signs and audio may activate. Unknown routes request STOP.')) {
+      renderHardwareSwitch();
       return;
     }
-    const enabled = node.test_mode === 'disabled';
-    if (enabled && !window.confirm('Enable supervised test? Legacy temperature/blockage rules may move this sign. This is not evacuation guidance.')) return;
+    switchingHardware = true;
+    renderHardwareSwitch();
+    let errorMessage = '';
     try {
-      const response = await fetch('/api/supervised-test', {
+      const response = await fetch('/api/hardware-control', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ node_id: nodeId, enabled })
+        body: JSON.stringify({enabled})
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Test-mode request failed');
-      addLog(`${nodeId} test mode: ${result.test_mode}; device state is not physically verified`, 'conn');
+      if (!response.ok) throw new Error(result.error || 'Request failed');
+      applyHardwareStatus(result);
+      if (result.unconfirmed?.length) errorMessage = 'Disarm unconfirmed for ' + result.unconfirmed.join(', ');
     } catch (error) {
-      addLog(`${nodeId}: ${error.message}`, 'err');
+      errorMessage = 'Hardware state unconfirmed. Refresh to check. ' + error.message;
+    } finally {
+      switchingHardware = false;
+      renderHardwareSwitch();
+      if (errorMessage) document.getElementById('hardware-status').textContent = errorMessage;
     }
   }
+
   function reportCommandResult(description, result) {
     if (!result || !result.results || !Object.keys(result.results).length ||
         Object.values(result.results).some(sent => !sent)) {
-      addLog(`${description}: some or all commands were not sent; check supervised test mode`, 'err');
+      addLog(`${description}: some or all commands were not sent; check hardware control and node readiness`, 'err');
     } else {
       addLog(`${description}: sent; physical state unconfirmed`, 'cmd');
     }
   }
+  function sendControl(event, nodeId, payload, description) {
+    if (!systemEnabled || !socket.connected || !hardwareEnabled || prototypeSimulation.enabled()) return;
+    if (nodeId !== 'all' && !canControl(overviewNodes[nodeId])) return;
+    socket.timeout(5000).emit(event, {node_id: nodeId, ...payload},
+      (error, result) => reportCommandResult(description, error ? null : result));
+  }
   function sendCommand(nodeId, command) {
-    socket.timeout(5000).emit('send_command', { node_id: nodeId, command },
-      (error, result) => reportCommandResult(`Override: ${nodeId} -> ${command}`, error ? null : result));
+    sendControl('send_command', nodeId, {command}, 'Override ' + nodeId + ' ' + command);
   }
   function playSound(nodeId, track) {
-    socket.timeout(5000).emit('play_sound', { node_id: nodeId, track },
-      (error, result) => reportCommandResult(`Play sound ${track} on ${nodeId}`, error ? null : result));
+    sendControl('play_sound', nodeId, {track}, 'Audio ' + nodeId + ' ' + track);
   }
   function clearOverride(nodeId) {
-    socket.emit('clear_override', { node_id: nodeId });
-    addLog(`Override cleared: ${nodeId}; automatic commands require an active test`, 'conn');
+    sendControl('clear_override', nodeId, {}, 'Auto ' + nodeId);
   }
-  function broadcastAll(command) {
-    socket.timeout(5000).emit('send_command', { node_id: 'all', command },
-      (error, result) => reportCommandResult(`Broadcast ALL -> ${command}`, error ? null : result));
-  }
-  function clearAllOverrides() {
-    socket.emit('clear_override', { node_id: 'all' });
-    addLog('All overrides cleared; automatic commands require active tests', 'conn');
-  }
+  function broadcastAll(command) { sendCommand('all', command); }
+  function clearAllOverrides() { clearOverride('all'); }
 
   // ── LOG ────────────────────────────────────
   function addLog(msg, type = '') {
@@ -4765,15 +5399,21 @@ HTML_TEMPLATE = """
 # ENTRY POINT
 # ─────────────────────────────────────────────
 if __name__ == '__main__':
-    threading.Thread(target=supervised_heartbeat_worker, name="supervised-heartbeat", daemon=True).start()
     marker_config = os.environ.get("GAKUNA_MARKERS_CONFIG")
+    if not marker_config and os.path.isdir(MARKER_DIRECTORY) and reference_config(MARKER_DIRECTORY)[1]:
+        marker_config = MARKER_DIRECTORY
+    region_config = os.environ.get("GAKUNA_CAMERA_REGIONS")
+    if region_config:
+        CAMERA_REGIONS = load_camera_regions(region_config, cameras, EDGE_IDS)
+        if CAMERA_REGIONS and not marker_config:
+            print("[CAM] No printed references yet. Mapped segments remain unknown.")
+    threading.Thread(target=supervised_heartbeat_worker, name="supervised-heartbeat", daemon=True).start()
     if marker_config:
-        MARKER_RECOGNIZER = load_recognizer(marker_config)
         threading.Thread(
-            target=printed_marker_worker, args=(MARKER_RECOGNIZER,),
+            target=printed_marker_worker, args=(marker_config,),
             name="printed-marker-worker", daemon=True,
         ).start()
-        print("[CAM] Printed test-image recognition enabled; no route or device control")
+        print(f"[CAM] Fire / blockage prints: {len(CAMERA_REGIONS)} cameras mapped for live estimates")
 
     # TCP server for ESP32 nodes
     tcp_thread = threading.Thread(target=start_tcp_server)

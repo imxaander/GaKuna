@@ -1,0 +1,23 @@
+{
+  "node_11": {
+    "floor1_hall_mid": {"arrow": "LEFT", "track": 1},
+    "floor1_left_stairs": {"arrow": "RIGHT", "track": 2}
+  },
+  "node_12": {
+    "floor1_right_stairs": {"arrow": "LEFT", "track": 1},
+    "floor1_hall_mid": {"arrow": "RIGHT", "track": 2}
+  },
+  "node_21": {
+    "node_22": {"arrow": "LEFT", "track": 1},
+    "floor2_left_stairs": {"arrow": "RIGHT", "track": 2}
+  },
+  "node_22": {
+    "node_23": {"arrow": "LEFT", "track": 1},
+    "node_21": {"arrow": "RIGHT", "track": 2},
+    "floor2_mid_stairs": {"arrow": "CROSS", "track": 4}
+  },
+  "node_23": {
+    "floor2_right_stairs": {"arrow": "LEFT", "track": 1},
+    "node_22": {"arrow": "RIGHT", "track": 2}
+  }
+}
