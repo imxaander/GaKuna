@@ -1,0 +1,31 @@
+# GaKuna laptop MVP | Supervised demonstration
+
+Use this release for monitoring, research simulation, baseline collection and supervised device checks. Leave required campus signs and emergency procedures in place. Do not rely on this prototype for evacuation instructions.
+
+## Start on Windows
+
+Extract to a new writable folder. Run these commands from the folder containing this file using 64-bit Python 3.10. An existing installation with the listed dependencies can skip environment setup.
+
+```powershell
+py -3.10 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r RPI_Server/requirements-mvp.txt
+.\.venv\Scripts\python.exe -m unittest discover -s RPI_Server/tests
+.\.venv\Scripts\python.exe RPI_Server/GAKUNA_SERVER_V3.py
+```
+
+Open http://127.0.0.1:8080 on the laptop. Only the laptop can reach the dashboard. Other local users on the same laptop can still issue requests. Use a controlled laptop account. The ESP32 connections use the laptop's network address on TCP 5001 and 8081. The device protocols lack authenticated identities. Restrict access to the supervised test network before connecting devices. Keep hardware off during software checks. Do not start two servers against the same ports or database.
+
+The package contains no real database, field records or firmware. A fresh extraction creates a new registry. To retain existing registration and power settings, stop the old server, back up the existing database and set GAKUNA_DATABASE_PATH to its absolute path before launch. Baseline CSVs are written in baseline_sessions beside the database. No rollback of firmware is needed. To revert, stop the new server and return to the previous installation and backup.
+
+## Operator check
+
+1. Confirm the hardware switch starts off. Review Settings for five fresh nodes, five current air readings and a current Node 23 thermal report. Investigate missing inputs before starting the experiment. The other four nodes use ambient readings only.
+2. With hardware off, open Simulated hazard routing. Use the inventory defaults and set all 14 links clear for the baseline. Compare five starts and export JSON. Expect provisional ambient routes only. The strict reference withholds all directions with the installed profile. The V3 pilot repeated one fixed plan on its 40-case evaluation. Never present a substituted plan as a successful PPO prediction.
+3. Leave simulation and replay before supervised testing. Use one controlling browser tab. Enable hardware only with observers at the signs. Firmware must report protocol 3, disarmed STOP and fresh telemetry. Confirm each armed count and each reported sign. Without verified passage information Auto requests STOP. PPO, synthetic markers and ambient candidate routes cannot send hardware commands.
+4. For each node, check a manual command against the physical sign and audible prompt. Record the request, firmware report, observed response and any difference. Return to Auto and confirm the expected STOP. Do not interpret the shared red indicator as a verified stair cue.
+5. In a controlled test, interrupt one connection. Verify the device watchdog response in person, confirm the other four remain connected and confirm the returning node stays disarmed. Check the device before switching hardware off and on. This affects all five nodes. An acknowledgment is not proof of light or sound.
+6. Stop hardware explicitly before leaving. Closing the tab does not stop the server. Verify the physical outputs, switch the main system off and on and check that hardware remains disabled. End recording and download the CSV before stopping the server.
+
+## Open release checks
+
+The laptop run still needs confirmation with the five installed boards, including concurrent campus Wi-Fi, actual watchdog timing, LED and audio behavior, and measured response delays. The hardware switch is fleet-wide. No operational deployment or real-hazard recognition is claimed. Camera recognition work remains paused. Do not set marker or camera-region configuration variables for this demonstration.

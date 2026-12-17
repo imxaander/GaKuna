@@ -295,3 +295,20 @@ See `IMPLEMENTATION_CHECKLIST.md` for detailed roadmap.
 ## Credits
 
 Refactored by Copilot - Converting monolithic Flask app into professional modular architecture with separation of concerns, improved testability, and scalability.
+## V3 dashboard — optional Unity PPO comparison
+
+The installed profile in sensor_inventory.json lists only Node 23 with an MLX90640. False means no array, true means expected and null means unconfirmed. Restart the server after editing. Simulation fields default to this inventory. To replay the original five-thermal controls, uncheck DHT22 only and enter 30 °C for each missing synthetic thermal field before applying case inputs. For the current profile leave the four boxes checked. A fresh ambient reading can support an experimental path only where the array is absent by design. An unavailable expected sensor remains partial. The comparison never rewrites live routing, automatically selected commands or original fixtures. Exported JSON includes ambient_comparison separately from coordinated. Reproduce the placement study with python UnitySimulation/thermal_placement.py.
+
+The simulation-only coordinated panel also requires UnitySimulation/Artifacts/V3B-41209.onnx. This pilot produced a constant first decision on its 40-case test. Check the raw proposal and reference separately. The selected result includes fallback and is never sent to hardware. The earlier individual policy panels remain available without the pilot checkpoint.
+
+Keep the repository layout including UnitySimulation/Artifacts/GaKunaGraphRouting-100k.onnx, V2-41209.onnx and v2-test.json. In a separate Python 3.10 environment, from the repository root, run the following commands.
+
+    python -m pip install -r RPI_Server/requirements-ppo.txt
+    python -m unittest discover -s RPI_Server/tests -p test_dashboard.py
+    python RPI_Server/benchmark_ppo.py
+
+The benchmark measures one complete path at a time after warmup, including input encoding and mask computation. It excludes model loading, network time and sign actuation. Record the platform with the results. V2 prevents revisiting a point. A STOP can still occur when a different path existed.
+
+Check that the comparison test ran without skips on the target machine. The server loads the model only when requested. The optional dependencies are tested locally on Windows. Verify package availability and timing on the Pi before deployment.
+
+In the V3 dashboard enable the simulated route overlay, configure the inputs, then open **PPO vs. hazard-aware routing** and select **Compare five starts**. Use **Export comparison JSON** to retain the snapshot, model hash, routes, rollout times, lengths and observed heat coverage. Export before changing inputs. Replay and live commands are independent of the comparison. The PPO rollout stops on repeats. An exit means the path reached the graph exit under reported conditions, without access to hidden blockages.

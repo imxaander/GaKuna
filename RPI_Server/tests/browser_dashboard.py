@@ -1,5 +1,7 @@
 """Offline dashboard checks with synthetic devices and a loopback HTTP server."""
 import os
+import json
+import importlib.util
 from pathlib import Path
 import sys
 import tempfile
@@ -41,6 +43,8 @@ def check_streams(browser, server, jpeg):
     threading.Thread(target=http.serve_forever, daemon=True).start()
     try:
         page.goto(f"http://127.0.0.1:{http.server_port}/", wait_until="domcontentloaded")
+        expect(page.locator("#server-status")).to_have_text("Server connected")
+        expect(page.locator("#fleet-check")).to_contain_text("Fresh nodes")
         expect(page.locator(".camera-card")).to_have_count(5)
         expect(page.locator(".camera-feed[src]")).to_have_count(0)
         page.locator(".tab-btn").nth(2).click()
@@ -96,7 +100,9 @@ def run():
 
     def respond(route):
         url = urlsplit(route.request.url)
-        if url.hostname == "dashboard.test" and url.path in ("/api/hardware-control", "/api/system-power") and route.request.method == "POST":
+        if url.hostname == "dashboard.test" and url.path in (
+                "/api/hardware-control", "/api/system-power", "/api/prototype/simulated-routes",
+                "/api/prototype/ppo-comparison") and route.request.method == "POST":
             with client.post(url.path, json=route.request.post_data_json) as response:
                 return route.fulfill(status=response.status_code, json=response.get_json())
         if url.hostname != "dashboard.test" or route.request.method != "GET":
@@ -133,6 +139,37 @@ def run():
         page.route("**/*", respond)
         page.goto("http://dashboard.test/")
         page.set_default_timeout(5000)
+        if importlib.util.find_spec("onnx"):
+            page.get_by_text("Simulated hazard routing", exact=True).click()
+            page.locator("#simulation-enabled").check()
+            expect(page.locator("#hardware-switch")).to_be_disabled()
+            page.locator('[data-air-only="node_11"]').check()
+            expect(page.locator('[data-sim-node="node_11"][data-sim-source="thermal"]')).to_be_disabled()
+            expect(page.locator("#simulation-status")).to_contain_text("DHT22 only")
+            page.get_by_text("PPO vs. hazard-aware routing", exact=True).click()
+            page.locator("#ppo-run").click()
+            expect(page.locator("#ppo-results .individual-start")).to_have_count(5)
+            with page.expect_download() as download:
+                page.locator("#ppo-export").click()
+            report = json.loads(download.value.path().read_bytes())
+            assert len(report["rows"]) == 5
+            assert "thermal" not in report["snapshot"]["nodes"]["node_11"]
+            assert report["ambient_comparison"]["ambient_nodes"] == ["node_11","node_12","node_21","node_22"]
+            assert report["ambient_comparison"]["provisional"]
+            expect(page.locator("#ppo-results")).to_contain_text("DHT22 fallback experiment")
+            if report.get("v3_sha256"):
+                assert len(report["coordinated"]["selected"]) == 5
+                expect(page.locator("#ppo-results")).to_contain_text("V3 pilot")
+            if report["v2_sha256"]:
+                assert all("v2" in item for item in report["rows"].values())
+            page.locator("#simulation-cameras-enabled").check()
+            expect(page.locator("#ppo-export")).to_be_disabled()
+            page.locator("#ppo-run").click()
+            expect(page.locator("#ppo-results .individual-start")).to_have_count(5)
+            page.locator("#simulation-enabled").uncheck()
+            expect(page.locator("#ppo-results")).to_be_empty()
+            page.get_by_text("Simulated hazard routing", exact=True).click()
+            assert not page.evaluate("window.sent.length")
         expect(page.locator("#selected-test-toggle")).to_have_count(0)
         expect(page.locator("#selected-auto")).to_be_disabled()
         power = page.locator("#system-switch")
@@ -151,6 +188,7 @@ def run():
         page.evaluate("renderHardwareSwitch()")
         page.locator("#hardware-switch").click()
         expect(page.locator("#hardware-status")).to_contain_text("On")
+        expect(page.locator("#simulation-enabled")).to_be_disabled()
         page.locator(".tab-btn").first.click()
         page.evaluate("""() => {
             const node = overviewNodes.node_11;
@@ -170,6 +208,7 @@ def run():
         page.locator(".tab-btn").last.click()
         page.locator("#hardware-switch").click()
         expect(page.locator("#hardware-status")).to_contain_text("Off")
+        expect(page.locator("#simulation-enabled")).to_be_enabled()
         page.locator(".tab-btn").first.click()
         expect(page.locator("#selected-auto")).to_be_disabled()
         directions = {

@@ -43,7 +43,7 @@ def _clamp(value):
     return max(0.0, min(1.0, value))
 
 
-def _point_heat(point, nodes):
+def _point_heat(point, nodes, radius=6):
     weighted_sum = total_weight = 0.0
     contributors = []
     partial = False
@@ -52,7 +52,7 @@ def _point_heat(point, nodes):
         if node["floor"] != point["floor"]:
             continue
         distance = math.hypot(point["x"] - node["x"], point["y"] - node["y"])
-        if distance > 6:
+        if distance > radius:
             continue
         if nodes[node_id]["score"] is None:
             partial = True
@@ -116,6 +116,9 @@ def calculate_routes(snapshot):
             score = air_score if air_score is not None else thermal_score
         nodes[node_id] = {
             "score": score,
+            "source": ("air_and_thermal" if air is not None and thermal is not None else
+                       "air_only" if air is not None else
+                       "thermal_only" if thermal is not None else "unavailable"),
             "partial": score is not None and (air_score is None or thermal_score is None),
         }
 

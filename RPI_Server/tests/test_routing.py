@@ -23,6 +23,22 @@ def snapshot():
 
 
 class RoutingTests(unittest.TestCase):
+    def test_dht_only_retains_air_and_marks_incomplete(self):
+        state = snapshot()
+        node = state["nodes"]["node_11"]
+        del node["thermal"]
+        node["air"]["value"] = 35
+        result = routing.calculate_routes(state)
+        self.assertEqual(result["nodes"]["node_11"]["source"], "air_only")
+        self.assertEqual(result["nodes"]["node_11"]["score"], .5)
+        self.assertEqual(result["routes"]["node_11"]["status"], "provisional")
+        node["thermal"] = {"value": 80, "timestamp": 94}
+        self.assertEqual(routing.calculate_routes(state)["nodes"]["node_11"]["source"], "air_only")
+        node["air"]["timestamp"] = 94
+        result = routing.calculate_routes(state)
+        self.assertEqual(result["nodes"]["node_11"]["source"], "unavailable")
+        self.assertIsNone(result["nodes"]["node_11"]["score"])
+
     def test_symmetric_cool_scenario_is_reproducible(self):
         state = snapshot()
         original = copy.deepcopy(state)

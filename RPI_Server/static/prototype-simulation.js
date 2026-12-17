@@ -19,6 +19,95 @@ const GakunaSimulation = (() => {
     const replaySnapshotContent = document.getElementById('replay-snapshot-content');
     let result = null;
     let latest = null;
+    const compare = document.getElementById('ppo-run');
+    const download = document.getElementById('ppo-export');
+    const panel = document.getElementById('ppo-results');
+    let report = null;
+
+    function resetComparison() {
+      compare.disabled = download.disabled = true;
+      report = null;
+      panel.replaceChildren();
+    }
+
+    download.onclick = () => {
+      if (!report) return;
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], {type:'application/json'}));
+      link.download = 'gakuna-comparison-' + report.snapshot.timestamp + '.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    };
+
+    compare.onclick = async () => {
+      const frame = latest;
+      if (!frame) return;
+      resetComparison();
+      panel.textContent = 'Running PPO…';
+      try {
+        const response = await fetch('/api/prototype/ppo-comparison', {
+          method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(frame.snapshot)
+        });
+        const data = await response.json();
+        if (latest !== frame) return;
+        if (!response.ok) throw new Error(data.error);
+        panel.textContent = 'Length in model units · heat is distance-weighted over covered links only. Timing includes the full PPO rollout.';
+        const plan = data.coordinated;
+        const ambientPlan = data.ambient_comparison;
+        if (ambientPlan) {
+          const note = document.createElement('p');
+          note.textContent = 'DHT22 fallback experiment · ' + ambientPlan.candidate_starts +
+            ' of 5 starts have provisional paths. Surface heat remains unknown at ' +
+            ambientPlan.ambient_nodes.join(', ').replaceAll('node_', '') +
+            '. Excluded from sign control and the verified plan.';
+          panel.append(note);
+        }
+        if (plan) {
+          const heading = document.createElement('h4');
+          heading.textContent = 'V3 pilot B · five signs together';
+          panel.append(heading);
+          const note = document.createElement('p');
+          note.textContent = 'Experimental policy repeated one plan across 40 test cases. ' +
+            (plan.accepted ? 'Proposal matches reference coverage.' :
+            'Proposal rejected. Reference shown as fallback.') +
+            ' STOP means guidance withheld. DOWN is a simulated action only. No hardware commands.';
+          panel.append(note);
+          plan.nodes.forEach((node, i) => {
+            const line = document.createElement('p');
+            line.textContent = 'Node ' + node.slice(-2) + ' · V3 ' + plan.proposal[i] +
+              ' (' + plan.states[i] + ') · reference ' + plan.reference[i] +
+              ' · selected ' + plan.selected[i];
+            panel.append(line);
+          });
+        }
+        for (const [start, pair] of Object.entries(data.rows)) {
+          const heading = document.createElement('h4');
+          heading.textContent = 'Node ' + start.slice(-2);
+          heading.className = 'individual-start';
+          panel.append(heading);
+          for (const [label, r] of [['PPO V1', pair.ppo], ['PPO V2', pair.v2], ['Graph', pair.graph]]) {
+            const line = document.createElement('p');
+            if (!r) {
+              line.textContent = label + ' checkpoint unavailable';
+              panel.append(line);
+              continue;
+            }
+            line.textContent = label + ' · ' + r.outcome + ' · ' + r.uncertain + ' uncertain links' +
+              (r.rollout_ms == null ? '' : ' · ' + r.rollout_ms.toFixed(1) + ' ms') +
+              ' · length ' + r.length.toFixed(2) + ' · heat ' + (r.heat?.toFixed(2) ?? '—') +
+              ' (coverage ' + r.coverage.toFixed(2) + ')';
+            line.append(document.createElement('br'), r.points.join(' → ').replaceAll('_', ' '));
+            panel.append(line);
+          }
+        }
+        report = {snapshot:frame.snapshot, ...data};
+        download.disabled = false;
+      } catch (error) {
+        if (latest === frame) panel.textContent = error.message;
+      } finally {
+        if (latest === frame) compare.disabled = false;
+      }
+    };
     let message = 'Simulation disabled.';
     let revision = 0;
     let timer = null;
@@ -27,6 +116,7 @@ const GakunaSimulation = (() => {
     let replay = null;
     let replayTimer = null;
     let busy = false;
+    let hardwareLock = false;
 
     async function requestJson(url, options) {
       const response = await fetch(url, options);
@@ -46,12 +136,12 @@ const GakunaSimulation = (() => {
       const locked = busy || !!recording || !!replay;
       startButton.disabled = locked || !enabled.checked || !latest;
       stopButton.disabled = busy || !recording;
-      replayButton.disabled = locked || !recordings.value;
+      replayButton.disabled = hardwareLock || locked || !recordings.value;
       refreshButton.disabled = locked;
       recordings.disabled = locked;
       nameInput.disabled = locked;
       exitButton.disabled = busy || !replay;
-      enabled.disabled = locked;
+      enabled.disabled = locked || (hardwareLock && !enabled.checked);
       inputs.hidden = !!replay;
       inputs.disabled = busy || !!replay || !enabled.checked;
       exportLink.hidden = !recordings.value;
@@ -87,6 +177,7 @@ const GakunaSimulation = (() => {
         }
         const id = input.dataset.simNode;
         if (!nodes[id]) nodes[id] = {};
+        if (input.dataset.simSource === 'thermal' && inputs.querySelector('[data-air-only="' + id + '"]').checked) return;
         if (input.value !== '') {
           nodes[id][input.dataset.simSource] = { value: Number(input.value), timestamp };
         }
@@ -139,12 +230,16 @@ const GakunaSimulation = (() => {
         }
         result = data;
         latest = { snapshot: captured, revision: currentRevision };
+        compare.disabled = false;
         if (recording && currentRevision !== recording.lastRevision) {
           recordFrame(recording, captured, capturedAt, currentRevision);
         }
         const mode = cameraMode.checked ? 'Synthetic camera observations' : 'Manual segment assumptions';
         const unmapped = cameraMode.checked ? ` ${data.camera_simulation.unmapped.length} unmapped image(s).` : '';
-        update(`${mode}: simulated routes calculated (${data.algorithm_version}).${unmapped} No device commands sent.`);
+        const ambient = Object.entries(data.nodes || {}).filter(([, v]) => v.source === 'air_only')
+          .map(([id]) => id.slice(-2));
+        const partial = ambient.length ? ' DHT22 only at ' + ambient.join(', ') + '. Surface heat unknown.' : '';
+        update(`${mode}: simulated routes calculated (${data.algorithm_version}).${unmapped}${partial} No device commands sent.`);
       } catch (error) {
         if (currentRevision !== revision || !enabled.checked) return;
         result = null;
@@ -159,12 +254,18 @@ const GakunaSimulation = (() => {
 
     function schedule() {
       if (replay) return;
+      resetComparison();
       revision += 1;
       clearTimeout(timer);
       timer = null;
       result = null;
       latest = null;
       inputs.disabled = !enabled.checked;
+      inputs.querySelectorAll('[data-air-only]').forEach(box => {
+        const field = inputs.querySelector('[data-sim-node="' + box.dataset.airOnly + '"][data-sim-source="thermal"]');
+        field.disabled = box.checked;
+        if (box.checked) field.value = '';
+      });
       inputs.querySelectorAll('[data-sim-segment]').forEach(input => { input.disabled = cameraMode.checked; });
       inputs.querySelectorAll('[data-sim-camera-segment], [data-sim-camera-observation]')
         .forEach(input => { input.disabled = !cameraMode.checked; });
@@ -284,6 +385,7 @@ const GakunaSimulation = (() => {
           throw new Error('Recording graph or format is incompatible. Export the JSON to inspect it.');
         }
         revision += 1;
+        resetComparison();
         clearTimeout(timer);
         timer = null;
         latest = null;
@@ -337,6 +439,12 @@ const GakunaSimulation = (() => {
     refreshRecordings(false);
     return {
       enabled: () => enabled.checked,
+      setHardwareLock(value) {
+        if (hardwareLock !== value) {
+          hardwareLock = value;
+          controls();
+        }
+      },
       replaying: () => !!replay,
       result: () => result,
       message: () => message

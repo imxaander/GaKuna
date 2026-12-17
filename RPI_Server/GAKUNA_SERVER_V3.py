@@ -26,24 +26,47 @@ import numpy as np
 from flask import Flask, render_template_string, jsonify, request, Response
 from flask_socketio import SocketIO, emit
 import scenario_recording
+import baseline
 from printed_markers import load_camera_regions, load_recognizer, map_camera_observations, reference_config
 from sign_preview import load_sign_map
 from routing import EDGE_IDS, GRAPH as BUILDING_GRAPH, MAX_AGE_SECONDS, calculate_routes
 
 app = Flask(__name__)
+with open(os.path.join(os.path.dirname(__file__), "sensor_inventory.json"), encoding="utf-8") as f:
+    THERMAL_INSTALLED = json.load(f)
+if (set(THERMAL_INSTALLED) != {n for n, p in BUILDING_GRAPH["points"].items() if p.get("sensor")}
+        or any(v is not None and type(v) is not bool for v in THERMAL_INSTALLED.values())):
+    raise ValueError("Expected true, false or null for each node in sensor_inventory.json")
 MARKER_RECOGNIZER = None
 MARKER_LOAD_ERROR = None
 MARKER_DIRECTORY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "marker_images")
 CAMERA_REGIONS = {}
 SIGN_PREVIEW_MAP = load_sign_map(os.environ.get("GAKUNA_SIGN_PREVIEW") or
                                  os.path.join(os.path.dirname(__file__), "sign_directions.json"))
-app.config['SECRET_KEY'] = 'gakuna2025'
+app.config['SECRET_KEY'] = os.urandom(32)
 socketio = SocketIO(
     app,
-    cors_allowed_origins="*",
     async_mode='threading',
     manage_session=False,
 )
+
+
+def local_dashboard(environ, start_response):
+    # Apply the same boundary to Flask and Socket.IO without trusting proxy headers.
+    host = environ.get("HTTP_HOST", "").lower()
+    origin = environ.get("HTTP_ORIGIN")
+    if (environ.get("REMOTE_ADDR") not in ("127.0.0.1", "::1") or
+            not re.fullmatch(r"(localhost|127\.0\.0\.1)(:[0-9]+)?", host) or
+            (origin and origin != "http://" + host) or
+            (environ.get("HTTP_SEC_FETCH_SITE") == "cross-site" and
+             (environ.get("REQUEST_METHOD") != "GET" or environ.get("PATH_INFO") != "/"))):
+        start_response("403 Forbidden", [("Content-Type", "text/plain")])
+        return [b"Use the laptop dashboard at http://127.0.0.1:8080/"]
+    return dashboard_transport(environ, start_response)
+
+
+dashboard_transport = app.wsgi_app
+app.wsgi_app = local_dashboard
 
 # ─────────────────────────────────────────────
 # NODE CONFIGURATION
@@ -432,6 +455,7 @@ class NodeState:
         self.temperature      = None
         self.temperature_last_epoch = None
         self.humidity         = None
+        self.humidity_last_epoch = None
         self.firmware_version = None
         self.seismic          = None
         self.blocked          = False
@@ -488,6 +512,11 @@ class NodeState:
             "seismic":          self.seismic,
             "blocked":          self.blocked,
             "thermal":          self.thermal,
+            "thermal_installed": THERMAL_INSTALLED.get(self.id),
+            "route_thermal_age_seconds": (
+                max(0, time.time() - self.route_thermal_last_epoch)
+                if self.route_thermal_last_epoch is not None and self.route_thermal is not None else None
+            ),
             "thermal_min":      self.thermal_min,
             "thermal_max":      self.thermal_max,
             "thermal_last":     self.thermal_last,
@@ -559,6 +588,8 @@ class NodeState:
     def send_sound(self, track):
         with self.lock:
             if type(track) is not int or track not in SOUND_TRACKS or not self.ready() or not self.audio_ready:
+                return False
+            if self.sound_seq != self.sound_ack:
                 return False
             seq = self.sound_seq + 1
             if not self.write_control(f"PLAY:{seq}:{track}"):
@@ -680,7 +711,7 @@ def automatic_output(node, estimate):
     return entry["arrow"], "Live routing", next_point
 
 
-def control_cycle():
+def control_cycle(*, arm=False):
     with hardware_lock:
         if not system_enabled or not hardware_enabled:
             return
@@ -694,7 +725,7 @@ def control_cycle():
         for node in fleet:
             with node.lock:
                 if node.test_mode == "disabled":
-                    if node.id in SIGN_PREVIEW_MAP:
+                    if arm and node.id in SIGN_PREVIEW_MAP:
                         node.set_test_mode(True)
                 else:
                     node.test_heartbeat()
@@ -727,6 +758,10 @@ def valid_sensor_reading(value, minimum=-300, maximum=300):
 def node_snapshot():
     with nodes_lock:
         return list(nodes.values())
+
+baseline.register(app, baseline.Recorder(
+    os.path.join(os.path.dirname(os.path.abspath(DATABASE_PATH)), "baseline_sessions"),
+    node_snapshot, THERMAL_INSTALLED, lambda: system_enabled))
 
 def get_node(node_id):
     if not isinstance(node_id, str):
@@ -862,12 +897,24 @@ def handle_camera_stream(conn, addr):
         else:
             print(f"[CAM] Unregistered stream disconnected: {addr[0]}")
 
-def start_camera_stream_server():
-    """Accept ESP32-CAM streams on port 8081."""
+def open_listener(host, port, backlog):
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    server.bind(('0.0.0.0', CAMERA_STREAM_PORT))
-    server.listen(5)
+    try:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            server.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        else:
+            server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        server.bind((host, port))
+        server.listen(backlog)
+        return server
+    except OSError as error:
+        server.close()
+        raise RuntimeError(f"Cannot start listener on {host}:{port}: {error}") from error
+
+
+def start_camera_stream_server(server=None):
+    """Accept ESP32-CAM streams on port 8081."""
+    server = server or open_listener("0.0.0.0", CAMERA_STREAM_PORT, 5)
     print(f"[CAM] TCP frame stream listening on 0.0.0.0:{CAMERA_STREAM_PORT}")
 
     while True:
@@ -1319,6 +1366,7 @@ def handle_esp32_connection(conn, addr):
                             node.conn      = conn
                             node.connected = True
                             node.temperature_last_epoch = None
+                            node.humidity_last_epoch = None
                             node.route_thermal_last_epoch = None
                             node.thermal_frame_last_epoch = None
                             node.last_seen_epoch = time.time()
@@ -1354,6 +1402,7 @@ def handle_esp32_connection(conn, addr):
                             node.humidity = valid_sensor_reading(
                                 sensor_data["humidity"], minimum=0, maximum=100
                             )
+                            node.humidity_last_epoch = time.time() if node.humidity is not None else None
                         if "firmware_version" in sensor_data:
                             version = sensor_data["firmware_version"]
                             node.firmware_version = (
@@ -1411,6 +1460,7 @@ def handle_esp32_connection(conn, addr):
                                 node.conn      = conn
                                 node.connected = True
                                 node.temperature_last_epoch = None
+                                node.humidity_last_epoch = None
                                 node.route_thermal_last_epoch = None
                                 node.last_seen_epoch = time.time()
                             registered = True
@@ -1449,11 +1499,8 @@ def handle_esp32_connection(conn, addr):
             socketio.emit('node_update', node.to_dict())
         conn.close()
 
-def start_tcp_server():
-    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    server.bind((PI_HOST, ESP32_SERVER_PORT))
-    server.listen(20)
+def start_tcp_server(server=None):
+    server = server or open_listener(PI_HOST, ESP32_SERVER_PORT, 20)
     print(f"[TCP] Listening on {PI_HOST}:{ESP32_SERVER_PORT}")
     while True:
         try:
@@ -1479,6 +1526,7 @@ def index():
         floor_map_nodes=FLOOR_MAP_NODES,
         alert_thresholds=ALERT_THRESHOLDS,
         building_graph=BUILDING_GRAPH,
+        thermal_installed=THERMAL_INSTALLED,
     )
 
 @app.route('/api/nodes')
@@ -1492,6 +1540,26 @@ def api_simulated_routes():
         return jsonify(calculate_simulated_snapshot(snapshot))
     except ValueError as error:
         return jsonify({"error": str(error)}), 400
+
+
+@app.route('/api/prototype/ppo-comparison', methods=['POST'])
+def api_ppo_comparison():
+    try:
+        snapshot = request.get_json(silent=True)
+        result = calculate_simulated_snapshot(snapshot)
+    except (ValueError, TypeError, OverflowError) as error:
+        return jsonify(error=str(error)), 400
+    try:
+        from ppo_policy import compare
+        if "camera_simulation" in result:
+            snapshot = dict(snapshot, segments=result["camera_simulation"]["segments"])
+        from sign_plans import ambient_comparison
+        report = compare(snapshot, result)
+        report["ambient_comparison"] = ambient_comparison(result, THERMAL_INSTALLED)
+        return jsonify(report)
+    except Exception:
+        app.logger.exception("PPO comparison unavailable")
+        return jsonify(error="PPO unavailable. Check server logs, ONNX dependencies and checkpoint."), 503
 
 
 def calculate_simulated_snapshot(snapshot):
@@ -1609,6 +1677,8 @@ def live_route_estimate():
     result = calculate_routes({"timestamp": now, "source": "live", "nodes": readings,
                                "segments": mapped["segments"]})
     result["live_markers"] = mapped
+    for node_id, reading in result["nodes"].items():
+        reading["thermal_installed"] = THERMAL_INSTALLED[node_id]
     remaining = [
         MAX_AGE_SECONDS - (now - reading["timestamp"])
         for node in readings.values()
@@ -1792,7 +1862,7 @@ def sync_camera_power(cam):
 
 @app.route("/api/system-power", methods=["GET", "POST"])
 def system_power():
-    global system_enabled, system_generation
+    global system_enabled, system_generation, hardware_enabled
     with hardware_lock:
         if request.method == "GET":
             return jsonify(enabled=system_enabled)
@@ -1804,6 +1874,8 @@ def system_power():
         if data["enabled"] == system_enabled:
             return jsonify(enabled=system_enabled)
         system_enabled = system_setting(data["enabled"])
+        hardware_enabled = False
+        socketio.emit("hardware_control", {"enabled": False, "unconfirmed": []})
         system_generation += 1
         for node in node_snapshot():
             with node.lock:
@@ -1814,6 +1886,7 @@ def system_power():
                 node.thermal_img = node.thermal = node.thermal_min = node.thermal_max = None
                 node.thermal_last = node.thermal_frame_last_epoch = None
                 node.route_thermal = node.route_thermal_last_epoch = None
+                node.temperature_last_epoch = node.humidity_last_epoch = None
                 node.blocked = False
                 if node.conn:
                     node.write_control("SYSTEM_ON" if system_enabled else "SYSTEM_OFF")
@@ -1954,7 +2027,9 @@ def api_scan():
 
 @app.route('/api/command', methods=['POST'])
 def api_command():
-    data    = request.json
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get("command"), str):
+        return jsonify(error="Expected a sign command"), 400
     node_id = data.get('node_id')
     command = data.get('command', '').upper()
 
@@ -1994,10 +2069,11 @@ def hardware_control():
             return jsonify(error="Use the local dashboard"), 403
         if data["enabled"] and not system_enabled:
             return jsonify(error="Turn the main system on first"), 409
+        newly_enabled = data["enabled"] and not hardware_enabled
         hardware_enabled = data["enabled"]
         failed = []
         if hardware_enabled:
-            control_cycle()
+            control_cycle(arm=newly_enabled)
         else:
             for node in node_snapshot():
                 if node.set_test_mode(False):
@@ -2075,6 +2151,8 @@ def on_connect():
 
 @socketio.on('send_command')
 def on_send_command(data):
+    if not isinstance(data, dict) or not isinstance(data.get("command"), str):
+        return {"error": "Expected a sign command", "results": {}}
     node_id = data.get('node_id')
     command = data.get('command', '').upper()
     if command not in VALID_COMMANDS:
@@ -2108,6 +2186,8 @@ def on_clear_override(data):
 
 @socketio.on('toggle_camera')
 def on_toggle_camera(data):
+    if not isinstance(data, dict):
+        return
     cam_id = data.get('cam_id')
     cam    = get_camera(cam_id)
     if cam:
@@ -2126,6 +2206,7 @@ HTML_TEMPLATE = """
 <title>GaKuna Control</title>
 <script src="/static/socketio.min.js"></script>
 <script src="/static/prototype-simulation.js"></script>
+<script defer src="/static/baseline.js"></script>
 <style>
   :root {
     --bg: #080c10; --surface: #0d1117; --surface2: #161b22;
@@ -2726,23 +2807,50 @@ HTML_TEMPLATE = """
             <div class="overview-stat-detail" id="summary-blocked-detail">From configured node/camera sensors.</div>
           </div>
         </section>
+        <details class="simulation-panel" id="baseline-panel" hidden>
+          <summary>Live temperature baseline · laptop</summary>
+          <p>Five installed nodes · every 5 seconds for 30 minutes. Keep the laptop awake and server running. Only live sensor reports are recorded.</p>
+          <label>Session <input id="base-label" value="morning" maxlength="40"></label>
+          <button type="button" id="base-start">Start session</button>
+          <button type="button" id="base-stop" disabled>Stop early</button>
+          <p id="base-status"></p>
+          <label>Reference at <select id="base-node">
+            {% for id, point in building_graph.points.items() if point.sensor %}
+            <option value="{{ id }}">Node {{ id[-2:] }}</option>
+            {% endfor %}
+          </select></label>
+          <label>Air °C <input type="number" id="base-value" step="any" min="-40" max="80"></label>
+          <label>RH % (optional) <input type="number" id="base-rh" step="any" min="0" max="100"></label>
+          <button type="button" id="base-pair" disabled>Save reference pair</button>
+          <p id="base-feedback" role="status"></p>
+          <label>Saved sessions <select id="base-files" style="max-width:100%"></select></label>
+          <a id="base-download" hidden>Download CSV</a>
+        </details>
         <details class="simulation-panel">
           <summary>Simulated hazard routing</summary>
           <p>Display-only simulation overrides live route and heatmap inputs while enabled. Values are not live readings and do not control signs or audio.
             Segment states are assumptions, not verified safety information.</p>
           <p>Simulated LEFT and RIGHT are read from the front of each model sign. Node 22’s straight-ahead stair route has no matching sign segment. Outside simulation the signs show fresh device reports, which do not verify physical outputs.</p>
           <label><input id="simulation-enabled" type="checkbox"> Enable simulated route overlay</label>
+          <details>
+            <summary>PPO vs. hazard-aware routing</summary>
+            <p>100k checkpoints · simulation only. V2 prevents revisits. A path can still lead to a dead end. No device commands. The map remains hazard-aware.</p>
+            <button type="button" id="ppo-run" disabled>Compare five starts</button>
+            <button type="button" id="ppo-export" disabled>Export comparison JSON</button>
+            <div id="ppo-results" aria-live="polite" style="overflow:auto"></div>
+          </details>
           <fieldset id="simulation-inputs" disabled>
             <div class="simulation-readings">
               {% for node_id, point in building_graph.points.items() if point.sensor %}
               <div class="simulation-node">
                 <strong>Node {{ node_id[-2:] }}</strong>
                 <label>Air °C <input type="number" step="0.1" min="-40" max="100" value="25" data-sim-node="{{ node_id }}" data-sim-source="air"></label>
-                <label>Thermal °C <input type="number" step="0.1" min="-40" max="300" value="30" data-sim-node="{{ node_id }}" data-sim-source="thermal"></label>
+                <label>Thermal °C <input type="number" step="0.1" min="-40" max="300" value="{{ '' if thermal_installed[node_id] is sameas false else '30' }}" data-sim-node="{{ node_id }}" data-sim-source="thermal"></label>
+                <label><input type="checkbox" data-air-only="{{ node_id }}" {% if thermal_installed[node_id] is sameas false %}checked{% endif %}> DHT22 only</label>
               </div>
               {% endfor %}
             </div>
-            <p>Blank temperature = unknown. Choose each segment's assumed state.</p>
+            <p>DHT22 only uses ambient temperature and leaves the surface reading unknown. Partial routes remain provisional. Numeric defaults are synthetic. Choose each segment's assumed state.</p>
             <label><input id="simulation-cameras-enabled" type="checkbox"> Use simulated camera observations instead of manual segment states</label>
             <details>
               <summary>Synthetic camera observations</summary>
@@ -2905,6 +3013,7 @@ HTML_TEMPLATE = """
           <div class="overview-data"><div class="overview-data-value" id="selected-node-hotspot">--</div><div class="overview-data-label">MLX90640 hotspot °C</div></div>
           <div class="overview-data"><div class="overview-data-value" id="selected-node-blocked">--</div><div class="overview-data-label">Reported blockage</div></div>
         </div>
+        <p id="selected-temperature-source" style="color:var(--muted);font-size:13px">Checking temperature sources…</p>
         <div class="floor-switcher" role="group" aria-label="Select node camera view">
           <button type="button" class="media-switch active" data-media="thermal" onclick="selectNodeMedia('thermal', this)">Thermal array</button>
           <button type="button" class="media-switch" data-media="camera" onclick="selectNodeMedia('camera', this)">ESP32-CAM</button>
@@ -3097,7 +3206,8 @@ HTML_TEMPLATE = """
       <label><input type="checkbox" role="switch" id="hardware-switch" onchange="changeHardware(this)" disabled>
         Enable physical signage and audio</label>
       <p id="hardware-status" role="status"></p>
-      <p>For supervised prototype tests only. Resets to off on server restart. Turning off requests STOP and may play the stop message. Reconnected nodes rejoin Auto after a fresh handshake.</p>
+      <p id="fleet-check"></p>
+      <p>Supervised tests only. Turning off requests STOP and may play the stop message. After a timeout or reconnect, check the node and switch hardware off and on to include it again.</p>
     </section>
     <section class="discovery-section" aria-label="Device discovery">
     <div class="devices-header">
@@ -3245,7 +3355,10 @@ HTML_TEMPLATE = """
   const BUILDING_ROUTE_EDGES = BUILDING_GRAPH.edges.map(([from, to]) => ({
     from, to, kind: BUILDING_ROUTE_POINTS[from].floor === BUILDING_ROUTE_POINTS[to].floor ? 'hallway' : 'stairs'
   }));
-  const prototypeSimulation = GakunaSimulation.create(BUILDING_GRAPH, () => renderBuildingModel());
+  const prototypeSimulation = GakunaSimulation.create(BUILDING_GRAPH, () => {
+    renderBuildingModel();
+    renderHardwareSwitch();
+  });
   const liveRouteControl = document.getElementById('building-live-route');
   const heatmapControl = document.getElementById('building-heatmap');
   const prototypeLive = GakunaLive.create(
@@ -4617,6 +4730,18 @@ HTML_TEMPLATE = """
 
   function renderOverview() {
     const mappedNodes = MAP_NODE_IDS.map(id => overviewNodes[id]).filter(Boolean);
+    const freshNodes = socket.connected ? mappedNodes.filter(n => nodeFreshness(n) === 'online') : [];
+    const count = predicate => freshNodes.filter(predicate).length;
+    const air = count(n => readingFreshness(n, 'temperature_age_seconds') === 'online');
+    const thermal = freshNodes.some(n => n.id === 'node_23' &&
+      readingFreshness(n, 'route_thermal_age_seconds') === 'online');
+    const armed = count(n => n.reported_armed === true);
+    const confirmed = count(n => n.reported_armed && n.sign_acknowledged);
+    document.getElementById('fleet-check').textContent = !socket.connected
+      ? 'Fleet state unknown. Waiting for the laptop server.'
+      : 'Fresh nodes ' + freshNodes.length + '/5 · Ambient ' + air + '/5 · Node 23 thermal ' +
+        (thermal ? 'current' : 'unavailable') + ' · Reported armed ' + armed +
+        '/5 · Signs acknowledged ' + confirmed + '/5';
     let online = 0;
     let stale = 0;
     let offline = MAP_NODE_IDS.length - mappedNodes.length;
@@ -4710,6 +4835,15 @@ HTML_TEMPLATE = """
       camera ? `${camera.id} · ${camera.ip || 'IP unknown'}${camera.enabled ? '' : ' · disabled'}` : 'None registered';
     document.getElementById('selected-marker-info').textContent = printedMarkerStatus(camera);
     document.getElementById('selected-node-seen').textContent = lastSeenText(node);
+    const freshAir = node?.temperature != null && readingFreshness(node, 'temperature_age_seconds') === 'online';
+    const freshThermal = node && readingFreshness(node, 'route_thermal_age_seconds') === 'online';
+    const thermalNote = node?.thermal_installed === false ? 'MLX90640 not installed.' :
+      node?.thermal_installed === true ? 'Expected MLX90640 reading missing or stale.' :
+      'MLX90640 unavailable. Installation unconfirmed.';
+    document.getElementById('selected-temperature-source').textContent = freshThermal ?
+      ((freshAir ? 'DHT22 + MLX90640' : 'Thermal only · partial coverage') +
+       (node.thermal_installed === false ? ' · Check sensor inventory' : '')) :
+      ((freshAir ? 'DHT22 only · ambient estimate, no surface reading. ' : 'No current temperature. ') + thermalNote);
     document.getElementById('selected-node-ambient').textContent =
       node?.temperature == null ? '--' : `${Number(node.temperature).toFixed(1)} °C${readingFreshness(node, 'temperature_age_seconds') === 'online' ? '' : ' (not current)'}`;
     document.getElementById('selected-node-humidity').textContent =
@@ -4799,7 +4933,9 @@ HTML_TEMPLATE = """
     if (selectedMedia === 'thermal') {
       const node = overviewNodes[selectedNodeId];
       if (!node || !node.has_thermal) {
-        placeholder.textContent = 'No MLX90640 thermal frame received from this node yet.';
+        placeholder.textContent = node?.thermal_installed === false ?
+          'No thermal array installed. Use ESP32-CAM for the hallway view.' :
+          'No MLX90640 thermal frame received from this node yet.';
         return;
       }
       if (readingFreshness(node, 'thermal_frame_age_seconds') !== 'online') {
@@ -5233,6 +5369,7 @@ HTML_TEMPLATE = """
     if (!systemEnabled) return node.system_on === false ? 'Off acknowledged' : 'Off requested · Awaiting node';
     if (!hardwareEnabled) return 'Physical control disabled';
     if (node.control_protocol !== 3) return 'Requires ESP32 protocol 3';
+    if (node.test_mode === 'disabled') return 'Disarmed · switch hardware off and on after checking the node';
     if (node.test_mode !== 'active') return 'Waiting for device readiness';
     const destination = node.destination ? ' to ' + destinationLabel(node.destination) : '';
     const ack = node.sign_acknowledged ? 'Acknowledged' : 'Awaiting acknowledgment';
@@ -5263,13 +5400,14 @@ HTML_TEMPLATE = """
     document.getElementById('system-switch').setAttribute('aria-checked', String(systemEnabled));
     document.getElementById('system-label').textContent = systemEnabled ? 'System on' : 'System off';
     document.getElementById('system-message').textContent = systemEnabled ? '' :
-      (hardwareEnabled ? 'Paused · Auto resumes on restart' : 'Signs and imaging paused');
+      'Signs and imaging paused';
     liveRouteControl.disabled = !systemEnabled || prototypeSimulation.enabled();
   }
 
   function applySystemPower(state) {
     const changed = systemEnabled !== state.enabled;
     systemEnabled = state.enabled;
+    if (!systemEnabled) hardwareEnabled = false;
     renderSystemPower();
     renderHardwareSwitch();
     if (!changed) return;
@@ -5287,7 +5425,6 @@ HTML_TEMPLATE = """
 
   async function changeSystemPower() {
     const button = document.getElementById('system-switch');
-    if (!systemEnabled && hardwareEnabled && !confirm('Resume the system and live hardware control?')) return;
     button.disabled = true;
     try {
       const response = await fetch('/api/system-power', {
@@ -5306,12 +5443,15 @@ HTML_TEMPLATE = """
   function renderHardwareSwitch() {
     const toggle = document.getElementById('hardware-switch');
     toggle.checked = hardwareEnabled;
-    toggle.disabled = switchingHardware || ((!systemEnabled || !socket.connected) && !hardwareEnabled);
+    const simulation = prototypeSimulation.enabled();
+    toggle.disabled = switchingHardware || ((!systemEnabled || !socket.connected || simulation) && !hardwareEnabled);
+    prototypeSimulation.setHardwareLock(hardwareEnabled || switchingHardware);
     document.getElementById('hardware-status').textContent = !systemEnabled
-      ? (hardwareEnabled ? 'Paused · Auto will resume when the main system turns on.' : 'System off')
+      ? 'System off · Hardware must be enabled separately'
       : !socket.connected
       ? 'Server connection unavailable. Hardware state unknown.'
-      : hardwareEnabled ? 'On · Live routing only. Uncertain routes hold STOP.' : 'Off · Monitoring only';
+      : hardwareEnabled ? 'On · Live routing only. Uncertain routes hold STOP.'
+      : simulation ? 'Off · Exit simulation or replay before enabling hardware.' : 'Off · Monitoring only';
   }
 
   function applyHardwareStatus(state) {
@@ -5323,6 +5463,10 @@ HTML_TEMPLATE = """
 
   async function changeHardware(toggle) {
     const enabled = toggle.checked;
+    if (enabled && prototypeSimulation.enabled()) {
+      renderHardwareSwitch();
+      return;
+    }
     if (enabled && !window.confirm('Enable all compatible nodes for a supervised hardware test? Signs and audio may activate. Unknown routes request STOP.')) {
       renderHardwareSwitch();
       return;
@@ -5407,6 +5551,13 @@ if __name__ == '__main__':
         CAMERA_REGIONS = load_camera_regions(region_config, cameras, EDGE_IDS)
         if CAMERA_REGIONS and not marker_config:
             print("[CAM] No printed references yet. Mapped segments remain unknown.")
+    # Surface bind failures before starting workers or advertising a working dashboard.
+    node_listener = open_listener(PI_HOST, ESP32_SERVER_PORT, 20)
+    try:
+        camera_listener = open_listener("0.0.0.0", CAMERA_STREAM_PORT, 5)
+    except RuntimeError:
+        node_listener.close()
+        raise
     threading.Thread(target=supervised_heartbeat_worker, name="supervised-heartbeat", daemon=True).start()
     if marker_config:
         threading.Thread(
@@ -5416,12 +5567,12 @@ if __name__ == '__main__':
         print(f"[CAM] Fire / blockage prints: {len(CAMERA_REGIONS)} cameras mapped for live estimates")
 
     # TCP server for ESP32 nodes
-    tcp_thread = threading.Thread(target=start_tcp_server)
+    tcp_thread = threading.Thread(target=start_tcp_server, args=(node_listener,))
     tcp_thread.daemon = True
     tcp_thread.start()
 
     # TCP server for ESP32-CAM JPEG frames
-    camera_stream_thread = threading.Thread(target=start_camera_stream_server)
+    camera_stream_thread = threading.Thread(target=start_camera_stream_server, args=(camera_listener,))
     camera_stream_thread.daemon = True
     camera_stream_thread.start()
 
@@ -5439,11 +5590,11 @@ if __name__ == '__main__':
     print("=" * 50)
     print("  GaKuna Server Starting")
     print("=" * 50)
-    print(f"  Dashboard:  http://0.0.0.0:8080")
+    print("  Dashboard:  http://127.0.0.1:8080")
     print(f"  ESP32 TCP:  0.0.0.0:{ESP32_SERVER_PORT}")
     print(f"  ESP32-CAM stream: 0.0.0.0:{CAMERA_STREAM_PORT}")
     print(f"  Focal Len:  {FOCAL_LENGTH:.1f}px")
     print(f"  Cameras:    {len([c for c in camera_snapshot() if c.enabled])} active")
     print("=" * 50)
 
-    socketio.run(app, host='0.0.0.0', port=8080, debug=False, allow_unsafe_werkzeug=True)
+    socketio.run(app, host='127.0.0.1', port=8080, debug=False, allow_unsafe_werkzeug=True)

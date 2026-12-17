@@ -1,5 +1,8 @@
 # GaKuna
 
+For the installed five-node laptop prototype, use the [MVP runbook](MVP.md).
+The dashboard is local to the laptop. The Raspberry Pi is a proposed deployment target.
+
 ## Raspberry Pi server
 
 The server is Python-based and uses SQLite; no separate database service or
@@ -124,14 +127,11 @@ displayed readings only.
 
 ### Supervised node testing
 
-The server starts with test control disabled for every node. The updated ESP32
-node sketch must be flashed to each node before it can be enabled; ESP32-CAM
-firmware does not need updating for this feature. In the **Node Information** tab, enable
-the supervised test separately for each connected node. The server waits for
-the node's software acknowledgement before sending sign or audio commands.
-The existing temperature/contour-blockage rules resume during an active test;
-they are not the prototype route algorithm. Turning off the test or losing
-the connection requires explicit re-enabling.
+The V3 laptop server starts with control disabled. Settings enables the fleet
+for supervised testing. Only compatible nodes ready at that point receive an
+arm request. Node Information provides individual overrides after acknowledgment.
+Live graph estimates drive Auto. PPO comparisons are display only. Disconnected
+nodes must be checked before cycling the hardware switch off and on.
 
 The node starts in STOP and uses a separate task to stop and disarm the test
 after five seconds without a heartbeat. It attempts to play the existing STOP

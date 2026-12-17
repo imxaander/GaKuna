@@ -20,6 +20,106 @@ import GAKUNA_SERVER_V3 as server
 
 
 class DashboardTests(unittest.TestCase):
+    def test_occupied_device_port_fails_before_startup(self):
+        with server.open_listener("127.0.0.1", 0, 1) as first:
+            port = first.getsockname()[1]
+            with self.assertRaisesRegex(RuntimeError, str(port)):
+                server.open_listener("127.0.0.1", port, 1)
+
+    def test_dashboard_boundary_includes_socket_transport(self):
+        for path in ("/", "/api/nodes", "/socket.io/?EIO=4&transport=polling"):
+            for options in (dict(environ_base={"REMOTE_ADDR":"192.0.2.10"}),
+                            dict(headers={"Origin":"http://example.invalid"}),
+                            dict(headers={"Host":"example.invalid"})):
+                self.assertEqual(self.client.get(path, **options).status_code, 403)
+        self.assertEqual(self.client.get("/", base_url="http://127.0.0.1:8080").status_code, 200)
+        self.assertEqual(self.client.post("/api/command", json={"command": 2}).status_code, 400)
+        self.assertEqual(server.on_send_command(None)["results"], {})
+
+    @patch.object(server, "system_enabled", True)
+    @patch.object(server, "hardware_enabled", False)
+    def test_five_node_session_no_implicit_rearm(self):
+        fleet = {}
+        report = dict(control_protocol=3, system_on=True, control_armed=False, control_sign="STOP",
+                      audio_ready=True, sign_ack=0, sound_ack=0)
+        for key in server.THERMAL_INSTALLED:
+            node = server.NodeState(dict(id=key, name=key, ip="DHCP", port=5001))
+            node.connected, node.conn, node.last_seen_epoch = True, Mock(), time.time()
+            node.update_control_report(report)
+            fleet[key] = node
+        with (patch.object(server, "nodes", fleet), patch.object(server.socketio, "emit"),
+              patch.object(server, "live_route_estimate", return_value={"valid_for_seconds":0})):
+            self.client.post("/api/hardware-control", json={"enabled":True})
+            for node in fleet.values():
+                node.conn.sendall.assert_called_once_with(b"ARM_TEST\n")
+                node.update_control_report(dict(report, control_armed=True))
+            server.control_cycle()
+            for node in fleet.values():
+                node.conn.sendall.assert_called_with(b"SET:1:STOP\n")
+                node.update_control_report(dict(report, control_armed=True, sign_ack=1))
+            failed = fleet["node_23"]
+            failed.last_seen_epoch -= 6
+            server.control_cycle()
+            failed.conn.sendall.assert_called_with(b"DISARM_TEST\n")
+            failed.last_seen_epoch = time.time()
+            failed.update_control_report(report)
+            failed.conn.sendall.reset_mock()
+            server.control_cycle()
+            self.client.post("/api/hardware-control", json={"enabled":True})
+            failed.conn.sendall.assert_not_called()
+            self.assertEqual(sum(bool(n.ready()) for n in fleet.values()), 4)
+            self.client.post("/api/hardware-control", json={"enabled":False})
+            self.client.post("/api/hardware-control", json={"enabled":True})
+            failed.conn.sendall.assert_called_once_with(b"ARM_TEST\n")
+
+    def test_joint_sign_results(self):
+        import importlib.util
+        import csv
+        if not importlib.util.find_spec("onnx"):
+            self.skipTest("Optional ONNX dependency unavailable")
+        folder = Path(__file__).resolve().parents[2] / "UnitySimulation/Artifacts"
+        cases = json.loads((folder / "v3b-test.json").read_bytes())
+        with (folder / "v3b-signs.csv").open() as stream:
+            expected = [r for r in csv.DictReader(stream) if r["policy"] == "B41209"]
+        self.assertEqual(len(expected), 40)
+        for i in (0, 1, 10, 11):
+            response = self.client.post("/api/prototype/ppo-comparison", json=cases[i]["snapshot"])
+            self.assertEqual(response.status_code, 200)
+            plan = response.get_json()["coordinated"]
+            self.assertEqual(plan["proposal"], [expected[i][n] for n in plan["nodes"]])
+            self.assertEqual(plan["accepted"], expected[i]["accepted"] == "True")
+            self.assertEqual(plan["selected"], plan["proposal"] if plan["accepted"] else plan["reference"])
+
+    def test_ppo_comparison(self):
+        import importlib.util
+        if not importlib.util.find_spec("onnx"):
+            self.skipTest("Optional ONNX dependency unavailable")
+        root = Path(__file__).resolve().parents[2]
+        archive = json.loads((root / "simulation-evaluation-held-out.json").read_text())
+        saved = json.loads((root / "UnitySimulation/Artifacts/ppo-held-out.json").read_text())
+        v2 = root / "UnitySimulation/Artifacts/v2-report.json"
+        if v2.exists():
+            expected = json.loads(v2.read_bytes())
+            paths = {(r["case"], r["start"]): r["points"] for r in expected["regression"]["rows"]
+                     if r["policy"] == "41209"}
+        url = "/api/prototype/ppo-comparison"
+        self.assertEqual(self.client.post(url, json={"source": "live"}).status_code, 400)
+        for case in archive["runs"]:
+            response = self.client.post(url, json=case["snapshot"])
+            self.assertEqual(response.status_code, 200)
+            report = response.get_json()
+            self.assertEqual(report["model_sha256"], saved["model_sha256"])
+            for row in saved["ppo"]:
+                if row["case"] == case["id"]:
+                    pair = report["rows"][row["start"]]
+                    if v2.exists():
+                        self.assertEqual(report["v2_sha256"], expected["models"]["41209"])
+                        self.assertEqual(pair["v2"]["points"], paths[case["id"], row["start"]])
+                    self.assertEqual(pair["ppo"]["points"], row["points"])
+                    self.assertEqual(pair["ppo"]["outcome"], row["outcome"])
+                    self.assertEqual(pair["graph"]["points"],
+                                     case["routing_result"]["routes"][row["start"]]["points"])
+
     def setUp(self):
         self.client = server.app.test_client()
 
@@ -84,6 +184,7 @@ class DashboardTests(unittest.TestCase):
             self.assertTrue(server.system_setting())
             stream.sendall.assert_called_with(b"1")
             node.conn.sendall.assert_called_with(b"SYSTEM_ON\n")
+            self.assertFalse(server.hardware_enabled)
             self.assertFalse(node.ready())
             self.assertEqual(node.test_mode, "disabled")
             self.assertIsNone(cam.latest_frame)
@@ -593,6 +694,7 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(node.conn.sendall.call_args.args[0], b"SET:2:LEFT\n")
             self.assertTrue(node.override)
             self.assertTrue(node.send_sound(6))
+            self.assertFalse(node.send_sound(6))
             self.assertEqual(node.conn.sendall.call_args.args[0], b"PLAY:1:6\n")
             self.assertTrue(node.to_dict()["sound_pending"])
             node.update_control_report(dict(report, sign_ack=2, control_sign="LEFT", sound_ack=1))
