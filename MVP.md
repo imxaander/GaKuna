@@ -29,3 +29,11 @@ The package contains no real database, field records or firmware. A fresh extrac
 ## Open release checks
 
 The laptop run still needs confirmation with the five installed boards, including concurrent campus Wi-Fi, actual watchdog timing, LED and audio behavior, and measured response delays. The hardware switch is fleet-wide. No operational deployment or real-hazard recognition is claimed. Camera recognition work remains paused. Do not set marker or camera-region configuration variables for this demonstration.
+
+## Manual reports in simulation
+
+Enable Simulated hazard routing and select Report on map. Show both floors to see stair links. Click a numbered marker to focus its segment in the list, or open Simulated segment states directly. Change the condition and wait for the calculation to finish before the next observation.
+
+Assumed clear and Unknown set the passage state. Blocked and Elevated temperature both exclude the segment from routing. Elevated temperature is a manual scenario assumption, independent of sensor readings and the heatmap. PPO receives the same closure. Camera simulation ignores manual reports.
+
+Start a recording before edits to retain the initial frame. Each calculated frame contains the latest report per edited segment with Unix time in seconds, routes and sign previews. Rapid edits can share a frame. A null preview means an uncertain or unmapped direction. STOP indicates no route. Download the recording for analysis. These controls send no device commands.

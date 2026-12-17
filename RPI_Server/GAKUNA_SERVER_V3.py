@@ -1565,6 +1565,20 @@ def api_ppo_comparison():
 def calculate_simulated_snapshot(snapshot):
     if not isinstance(snapshot, dict) or snapshot.get("source") != "simulated":
         raise ValueError("Expected a simulated snapshot")
+    reports = snapshot.get("reports", {})
+    if not isinstance(reports, dict) or (reports and "camera_observations" in snapshot):
+        raise ValueError("Reports require manual simulation")
+    for edge, report in reports.items():
+        if edge not in EDGE_IDS or not isinstance(report, dict) or set(report) != {"condition", "timestamp"}:
+            raise ValueError("Invalid segment report")
+        condition, stamp = report["condition"], report["timestamp"]
+        state = "blocked" if condition == "elevated" else condition
+        segments = snapshot.get("segments")
+        if (condition not in ("clear", "blocked", "unknown", "elevated")
+                or not isinstance(segments, dict) or segments.get(edge) != state
+                or type(stamp) not in (int, float) or not 0 <= stamp <= snapshot.get("timestamp")):
+            raise ValueError("Inconsistent segment report")
+    snapshot = {k: v for k, v in snapshot.items() if k != "reports"}
     camera_result = None
     if "camera_observations" in snapshot:
         if snapshot.get("segments") != {}:
@@ -1575,6 +1589,14 @@ def calculate_simulated_snapshot(snapshot):
         snapshot = {key: value for key, value in snapshot.items() if key != "camera_observations"}
         snapshot["segments"] = camera_result["segments"]
     result = calculate_routes(snapshot)
+    if reports:
+        result["reports"] = reports
+        result["sign_previews"] = {
+            node: ("STOP" if route["status"] == "no_route" else
+                   SIGN_PREVIEW_MAP.get(node, {}).get(route["points"][1], {}).get("arrow")
+                   if route["status"] == "prototype" else None)
+            for node, route in result["routes"].items()
+        }
     if camera_result is not None:
         result["camera_simulation"] = camera_result
     return result
@@ -2886,17 +2908,20 @@ HTML_TEMPLATE = """
               <p>3D markers show an approximate segment position, not an object's measured location.</p>
               <p id="camera-simulation-summary" role="status" aria-live="polite">Synthetic camera observations inactive.</p>
             </details>
-            <details>
+            <label><input type="checkbox" id="map-report"> Report on map (simulation only)</label>
+            <p>Pick a numbered link or edit the list. Elevated temperature closes the link for this scenario. No sensor reading is created.</p>
+            <details id="report-list">
               <summary>Simulated segment states</summary>
               <p>Ignored while simulated camera observations are enabled.</p>
               <div class="simulation-segments">
                 {% for edge in building_graph.edges %}
                 {% set edge_id = (edge | sort | join('|')) %}
-                <label class="simulation-segment"><span>{{ edge[0] | replace('_', ' ') }} ↔ {{ edge[1] | replace('_', ' ') }}</span>
+                <label class="simulation-segment"><span>{{ loop.index }}. {{ edge[0] | replace('_', ' ') }} ↔ {{ edge[1] | replace('_', ' ') }}</span>
                   <select data-sim-segment="{{ edge_id }}">
                     <option value="unknown">Unknown</option>
                     <option value="clear">Assumed clear</option>
                     <option value="blocked">Blocked</option>
+                    <option value="elevated">Elevated temperature</option>
                   </select>
                 </label>
                 {% endfor %}
@@ -3374,6 +3399,7 @@ HTML_TEMPLATE = """
   liveRouteControl.addEventListener('change', updatePrototypeSource);
   heatmapControl.addEventListener('change', updatePrototypeSource);
   document.getElementById('simulation-enabled').addEventListener('change', updatePrototypeSource);
+  let reportHits = [];
   let buildingNodeHits = [];
   let buildingDrag = null;
   let buildingFaceLayer = null;
@@ -3514,6 +3540,17 @@ HTML_TEMPLATE = """
       canvas.classList.remove('dragging');
       if (!moved) {
         const bounds = canvas.getBoundingClientRect();
+        if (prototypeSimulation.reporting()) {
+          const target = reportHits.find(p => Math.hypot(p.x - event.clientX + bounds.left,
+            p.y - event.clientY + bounds.top) <= 13);
+          if (target) {
+            document.getElementById('report-list').open = true;
+            const field = document.querySelectorAll('[data-sim-segment]')[target.index];
+            field.focus();
+            field.scrollIntoView({block: 'center'});
+          }
+          return;
+        }
         const hit = nearestBuildingNode(event.clientX - bounds.left, event.clientY - bounds.top);
         if (hit) selectOverviewNode(hit);
         else showAllBuildingPaths();
@@ -4398,6 +4435,30 @@ HTML_TEMPLATE = """
     context.font = '600 10px "Rethink Sans", sans-serif';
     context.textAlign = 'left';
     context.textBaseline = 'top';
+    reportHits = [];
+    if (prototypeSimulation.reporting()) {
+      context.save();
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      const fields = document.querySelectorAll('[data-sim-segment]');
+      BUILDING_ROUTE_EDGES.forEach(({from, to}, index) => {
+        const ends = [BUILDING_ROUTE_POINTS[from], BUILDING_ROUTE_POINTS[to]];
+        if (!ends.every(p => floors.includes(p.floor))) return;
+        const [a, b] = ends.map(p => projectBuildingPoint(p.x, p.y, buildingFloorBase(p.floor) + 0.14, layout));
+        const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+        reportHits.unshift({x, y, index});
+        context.beginPath();
+        context.arc(x, y, 11, 0, 2 * Math.PI);
+        context.fillStyle = {clear:'#166534', blocked:'#991b1b', elevated:'#9a3412', unknown:'#334155'}[fields[index].value];
+        context.fill();
+        context.strokeStyle = '#fff';
+        context.lineWidth = 1;
+        context.stroke();
+        context.fillStyle = '#fff';
+        context.fillText(String(index + 1), x, y);
+      });
+      context.restore();
+    }
     floors.forEach((floor, index) => {
       context.fillStyle = '#cbd5e1';
       context.fillText(floor === 1 ? 'FLOOR 1 · GROUND' : 'FLOOR 2', 14, 14 + index * 16);

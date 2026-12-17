@@ -370,6 +370,22 @@ class DashboardTests(unittest.TestCase):
         self.assertIn(b"simulation-enabled", dashboard.data)
         self.assertIn(b"floor2_mid_stairs|node_22", dashboard.data)
 
+    def test_manual_heat_report(self):
+        edge = "floor2_mid_stairs|node_22"
+        report = {"timestamp": 99, "condition": "elevated"}
+        snapshot = {"timestamp": 100, "source": "simulated", "nodes": {},
+                    "segments": {edge: "blocked"}, "reports": {edge: report}}
+        url = "/api/prototype/simulated-routes"
+        result = self.client.post(url, json=snapshot).get_json()
+        self.assertEqual(result["reports"][edge], report)
+        self.assertNotIn("floor2_mid_stairs", result["routes"]["node_22"]["points"])
+        self.assertIsNone(result["sign_previews"]["node_22"])
+        report["timestamp"] = 101
+        self.assertEqual(self.client.post(url, json=snapshot).status_code, 400)
+        report["timestamp"] = 99
+        snapshot["segments"][edge] = "clear"
+        self.assertEqual(self.client.post(url, json=snapshot).status_code, 400)
+
     def test_simulated_routes_reject_live_and_invalid_inputs(self):
         state = {"timestamp": 100, "source": "live", "nodes": {}, "segments": {}}
         self.assertEqual(self.client.post("/api/prototype/simulated-routes", json=state).status_code, 400)

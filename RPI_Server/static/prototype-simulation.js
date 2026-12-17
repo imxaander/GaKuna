@@ -167,6 +167,8 @@ const GakunaSimulation = (() => {
       controls();
     }
 
+    const mapReport = document.getElementById('map-report');
+    const reports = {};
     function snapshot() {
       const timestamp = Date.now() / 1000;
       const nodes = {};
@@ -184,9 +186,10 @@ const GakunaSimulation = (() => {
       });
       if (!cameraMode.checked) {
         inputs.querySelectorAll('[data-sim-segment]').forEach(input => {
-          segments[input.dataset.simSegment] = input.value;
+          segments[input.dataset.simSegment] = input.value === 'elevated' ? 'blocked' : input.value;
         });
-        return { timestamp, source: 'simulated', nodes, segments };
+        return { timestamp, source: 'simulated', nodes, segments,
+          ...(Object.keys(reports).length ? {reports: {...reports}} : {}) };
       }
       const camera_observations = Array.from(inputs.querySelectorAll('[data-sim-camera]'), row => {
         const segment = row.querySelector('[data-sim-camera-segment]').value;
@@ -282,7 +285,11 @@ const GakunaSimulation = (() => {
     }
 
     enabled.addEventListener('change', schedule);
-    inputs.addEventListener('input', schedule);
+    inputs.addEventListener('input', event => {
+      const edge = event.target.dataset.simSegment;
+      if (edge) reports[edge] = {condition: event.target.value, timestamp: Date.now() / 1000};
+      schedule();
+    });
 
     function recordFrame(active, captured, capturedAt, currentRevision) {
       active.lastRevision = currentRevision;
@@ -445,6 +452,7 @@ const GakunaSimulation = (() => {
           controls();
         }
       },
+      reporting: () => enabled.checked && mapReport.checked && !cameraMode.checked && !hardwareLock && !busy && !replay,
       replaying: () => !!replay,
       result: () => result,
       message: () => message
