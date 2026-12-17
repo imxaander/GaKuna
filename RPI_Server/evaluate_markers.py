@@ -12,9 +12,23 @@ import numpy as np
 from printed_markers import MARKER_CLASSES, load_recognizer, reference_config
 
 
-def evaluate(config_path, manifest_path):
-    recognizer = load_recognizer(config_path)
-    base, items = reference_config(config_path)
+def detect_b07(frame):
+    """Offline only. B07 denotes a staged test target, never a real obstacle."""
+    dictionary = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
+    corners, ids, _ = cv2.aruco.ArucoDetector(dictionary).detectMarkers(frame)
+    if ids is None:
+        return []
+    h, w = frame.shape[:2]
+    return [{"class": "BLOCKAGE", "reference": "B07",
+             "polygon": (square.reshape(4, 2) / [w, h]).tolist()}
+            for square, code in zip(corners, ids.ravel()) if code == 7]
+
+
+def evaluate(config_path, manifest_path, *, b07=False):
+    recognizer = load_recognizer(config_path) if config_path else None
+    if not recognizer and not b07:
+        raise ValueError("Provide ORB references or enable B07")
+    base, items = reference_config(config_path) if config_path else (None, [])
     seen = {sha256((base / item["path"]).read_bytes()).digest() for item in items}
     photos = json.loads(manifest_path.read_text(encoding="utf-8"))
     if not isinstance(photos, list) or not photos:
@@ -37,7 +51,9 @@ def evaluate(config_path, manifest_path):
         if frame is None:
             raise ValueError(f"Cannot decode {path}")
         start = perf_counter()
-        detections = recognizer.detect(frame)
+        detections = recognizer.detect(frame) if recognizer else []
+        if b07:
+            detections.extend(detect_b07(frame))
         elapsed = (perf_counter() - start) * 1000
         results.append({"photo": photo, "expected": sorted(set(labels)),
                         "predicted": sorted({item["class"] for item in detections}),
@@ -53,6 +69,7 @@ def evaluate(config_path, manifest_path):
             "tp": tp, "fp": fp, "fn": fn, "tn": tn,
             "precision": tp / (tp + fp) if tp + fp else None,
             "recall": tp / (tp + fn) if tp + fn else None,
+            "f1": 2 * tp / (2 * tp + fp + fn) if 2 * tp + fp + fn else None,
             "false_positive_rate": fp / (fp + tn) if fp + tn else None,
         }
     return {"frames": len(results), "class_presence": metrics,
@@ -62,7 +79,8 @@ def evaluate(config_path, manifest_path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("references", type=Path)
+    parser.add_argument("references", type=Path, nargs="?")
+    parser.add_argument("--b07", action="store_true", help="Enable the offline BLOCKAGE ID 7 detector")
     parser.add_argument("photos", type=Path)
     args = parser.parse_args()
-    print(json.dumps(evaluate(args.references, args.photos), indent=2, allow_nan=False))
+    print(json.dumps(evaluate(args.references, args.photos, b07=args.b07), indent=2, allow_nan=False))
