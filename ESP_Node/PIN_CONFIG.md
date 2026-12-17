@@ -71,7 +71,7 @@ Sent as newline-delimited JSON every `SEND_INTERVAL` (1000 ms):
 
 ## DFPlayer sound files
 
-Place these numbered files in the SD card's `/mp3/` folder:
+Place these files directly in the SD card root. The firmware uses `play()` by track index. Copy the files in numerical order and verify each spoken prompt because the index can depend on copy order.
 
 | File | Cue |
 |------|-----|

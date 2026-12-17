@@ -28,14 +28,28 @@ const char* SSID          = GAKUNA_WIFI_SSID;
 const char* PASSWORD      = GAKUNA_WIFI_PASSWORD;
 const char* STREAM_HOST   = "192.168.7.54";
 const uint16_t STREAM_PORT = 8081;
-const char* CAMERA_ID     = "cam_4"; // Must match an ID in the server camera registry
+const char* CAMERA_ID     = "cam_1"; // Must match an ID in the server camera registry
 
 // ─── WEB SERVER ───────────────────────────────
 WebServer server(80);
 WiFiClient streamClient;
+bool cameraRunning = false;
+unsigned long lastIdlePing = 0;
+
+void pauseCamera() {
+    if (cameraRunning) esp_camera_deinit();
+    cameraRunning = false;
+    pinMode(4, OUTPUT);   // AI Thinker flash LED
+    digitalWrite(4, LOW);
+    pinMode(33, OUTPUT);  // Active-low status LED
+    digitalWrite(33, HIGH);
+    pinMode(PWDN_GPIO_NUM, OUTPUT);
+    digitalWrite(PWDN_GPIO_NUM, HIGH);
+}
 
 void ensureStreamConnection() {
     if (streamClient.connected()) return;
+    if (cameraRunning) pauseCamera();
     streamClient.stop();
     Serial.printf("[CAM] Connecting to frame stream %s:%u\n",
                   STREAM_HOST, STREAM_PORT);
@@ -60,7 +74,6 @@ void ensureStreamConnection() {
 
 void sendStreamFrame(camera_fb_t* fb) {
     if (!fb) return;
-    ensureStreamConnection();
     if (!streamClient.connected()) return;
     if (fb->len == 0 || fb->len > 200000) {
         Serial.printf("[CAM] Skipping invalid frame size: %u\n", (unsigned)fb->len);
@@ -123,12 +136,17 @@ void initCamera() {
         Serial.printf("Camera init failed: 0x%x\n", err);
         while (true) delay(1000);
     }
+    cameraRunning = true;
     Serial.println("[CAM] Camera ready");
 }
 
 // ─── ROUTE: /capture ──────────────────────────
 // Pi calls this to get one JPEG snapshot
 void handleCapture() {
+    if (!cameraRunning || !streamClient.connected()) {
+        server.send(503, "text/plain", "Camera paused");
+        return;
+    }
     camera_fb_t* fb = esp_camera_fb_get();
     if (!fb) {
         server.send(503, "text/plain", "Camera capture failed");
@@ -176,7 +194,7 @@ void setup() {
     Serial.begin(115200);
     Serial.println("\nGaKuna ESP32-CAM Starting...");
 
-    initCamera();
+    pauseCamera();
     connectToWiFi();
 
     server.on("/",        handleRoot);
@@ -190,15 +208,27 @@ void setup() {
 void loop() {
     // Reconnect WiFi if dropped
     if (WiFi.status() != WL_CONNECTED) {
+        pauseCamera();
+        streamClient.stop();
         Serial.println("WiFi lost, reconnecting...");
         connectToWiFi();
         return;
     }
 
-    server.handleClient();
-
     ensureStreamConnection();
-    if (streamClient.connected()) {
+    // Wait for an explicit state from the Pi before starting the sensor.
+    while (streamClient.available()) {
+        int state = streamClient.read();
+        if (state == '0') pauseCamera();
+        if (state == '1' && !cameraRunning) initCamera();
+    }
+    server.handleClient();
+    if (streamClient.connected() && !cameraRunning && millis() - lastIdlePing >= 3000) {
+        const uint8_t idle[4] = {};
+        if (streamClient.write(idle, sizeof(idle)) != sizeof(idle)) streamClient.stop();
+        lastIdlePing = millis();
+    }
+    if (streamClient.connected() && cameraRunning) {
         camera_fb_t* fb = esp_camera_fb_get();
         if (fb) {
             sendStreamFrame(fb);
