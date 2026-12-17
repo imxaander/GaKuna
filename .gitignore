@@ -40,3 +40,17 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 *.swp
+/RPI_Server/baseline_sessions/
+
+# Local research documents, release packages and Unity editor output
+/CpE*.docx
+/CpE*.pdf
+/GaKuna - *.docx
+/GaKuna - *.xlsx
+/GaKuna-panel-*.md
+/GaKuna-methods.md
+/GaKuna-MVP-laptop.zip
+/UnitySimulation/Artifacts/*.log
+/UnitySimulation/Assets/ML-Agents.meta
+/UnitySimulation/Assets/ML-Agents/Timers*
+/UnitySimulation/ProjectSettings/PackageManagerSettings.asset
