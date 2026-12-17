@@ -14,6 +14,45 @@ from routing import EDGE_IDS, GRAPH, SENSOR_IDS, calculate_routes
 SEED = 41209
 
 
+def demo_cases():
+    left = "floor1_left_stairs|floor2_left_stairs"
+    middle = "floor1_mid_stairs|floor2_mid_stairs"
+    right = "floor1_right_stairs|floor2_right_stairs"
+    exit_approach = "floor1_exit|floor1_hall_mid"
+    cases = [
+        ("Clear building", {}, (), (), ()),
+        ("Warm left hallway", {"node_11": (43, 76), "node_21": (39, 69)}, (), (), ()),
+        ("Reported left stair obstacle", {}, (left,), (), ()),
+        ("Unobserved right stair obstacle", {}, (right,), (right,), ()),
+        ("Middle stair obstacle and hot right hallway", {"node_23": (44, 80)}, (middle,), (), ("node_23",)),
+        ("Exit approach blocked", {}, (exit_approach,), (), ()),
+    ]
+    for index, (name, heat, blocked, hidden, stale) in enumerate(cases):
+        timestamp = 1_720_000_000 + index * 10
+        nodes = {}
+        for node in sorted(SENSOR_IDS):
+            air, thermal = heat.get(node, (25, 30))
+            nodes[node] = {"air": {"value": air, "timestamp": timestamp},
+                           "thermal": {"value": thermal, "timestamp": timestamp}}
+        snapshot = {
+            "source": "simulated", "timestamp": timestamp, "nodes": nodes,
+            "segments": {edge: "blocked" if edge in blocked else "clear" for edge in sorted(EDGE_IDS)},
+        }
+        truth = calculate_routes(snapshot)
+        for edge in hidden:
+            snapshot["segments"][edge] = "unknown"
+        for node in stale:
+            nodes[node]["thermal"]["timestamp"] -= 6
+        yield {
+            "name": name, "snapshot": snapshot, "truth_blocked_edges": list(blocked),
+            "truth_fire_nodes": sorted(heat),
+            "truth_heat": {edge: data["heat"] for edge, data in truth["edges"].items()},
+            "truth_reachable_starts": [
+                node for node in sorted(SENSOR_IDS) if truth["routes"][node]["status"] != "no_route"
+            ],
+        }
+
+
 def training_cases():
     rng = random.Random(SEED)
     edges = sorted(EDGE_IDS)
@@ -48,6 +87,7 @@ def training_cases():
         yield {
             "snapshot": snapshot,
             "truth_blocked_edges": sorted(truth),
+            "truth_fire_nodes": sorted(hot),
             "truth_heat": {edge: data["heat"] for edge, data in true_routes["edges"].items()},
             "truth_reachable_starts": [
                 node for node in sensors if true_routes["routes"][node]["status"] != "no_route"
@@ -69,6 +109,7 @@ def main():
     outputs = {
         "BuildingGraph": GRAPH, "RouteFixtures": fixtures,
         "TrainingEpisodes": {"seed": SEED, "cases": list(training_cases())},
+        "DemoEpisodes": list(demo_cases()),
     }
     for name, content in outputs.items():
         (resources / f"{name}.json").write_text(
