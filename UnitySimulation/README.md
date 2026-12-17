@@ -51,7 +51,7 @@ smoke checkpoint. Choose a preset and start node, then use **Step** or
 **Auto play**. Select **Heuristic** for the deterministic router or
 **Manual** for buttons representing each available next hop and STOP.
 **Restart scenario** restores the selected preset from its original start.
-The six demo presets are separate from the random training bank.
+Use buttons 1 through 6 to jump to the matching dashboard scenario. The six demo presets are separate from the random training bank.
 
 To watch live PPO, start the trainer from the project folder, wait for it to
 listen, and press Play with **VisualTraining** open. The demo controls yield

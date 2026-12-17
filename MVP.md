@@ -45,3 +45,9 @@ With the dashboard running, system power on and hardware control off, open a sec
     .\.venv\Scripts\python.exe RPI_Server/preflight.py
 
 Exit code 0 means all five nodes reported protocol 3, system on, disarmed STOP, telemetry and air temperature at most five seconds old, and Node 23 had a current routing thermal report. The check reads local APIs only. It cannot confirm physical output, audio, calibration, sustained connectivity or watchdog timing.
+
+## Unity scenarios
+
+Open Simulated hazard routing, enable the simulated overlay and select a Unity scenario. The six choices match the numbered shortcuts in the VisualTraining scene. Both read UnitySimulation/Assets/Resources/DemoEpisodes.json. Each app runs independently. Use Heuristic in Unity to compare with the dashboard map.
+
+All five nodes have synthetic thermal readings in these scenarios. Case 4 hides the obstacle from the router. Case 5 keeps the six-second thermal delay until you edit that reading. Restore installed sensor defaults returns to four ambient-only nodes, Node 23 thermal and unknown segments. No device settings change.

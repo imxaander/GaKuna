@@ -1516,8 +1516,16 @@ def start_tcp_server(server=None):
 # ─────────────────────────────────────────────
 @app.route('/')
 def index():
+    demo_path = os.path.join(os.path.dirname(__file__), "..", "UnitySimulation",
+                             "Assets", "Resources", "DemoEpisodes.json")
+    try:
+        with open(demo_path, encoding="utf8") as stream:
+            demos = [{"name": case["name"], "snapshot": case["snapshot"]} for case in json.load(stream)]
+    except (OSError, ValueError, KeyError, TypeError):
+        demos = []
     return render_template_string(
         HTML_TEMPLATE,
+        demos=demos,
         nodes=node_snapshot(),
         sound_tracks=SOUND_TRACKS,
         sign_preview_map=SIGN_PREVIEW_MAP,
@@ -2862,6 +2870,17 @@ HTML_TEMPLATE = """
             <div id="ppo-results" aria-live="polite" style="overflow:auto"></div>
           </details>
           <fieldset id="simulation-inputs" disabled>
+            <script type="application/json" id="unity-demos">{{ demos | tojson }}</script>
+            <label>Unity scenario
+              <select id="unity-preset" style="width:100%;max-width:100%">
+                <option value="">Custom inputs</option>
+                {% for demo in demos %}
+                <option value="{{ loop.index0 }}">{{ loop.index }}. {{ demo.name }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <button type="button" id="reset-profile">Restore installed sensor defaults</button>
+            <p id="preset-note" role="status">{% if demos %}Unity presets simulate thermal sensors at all five nodes.{% else %}Unity presets unavailable. Check DemoEpisodes.json.{% endif %}</p>
             <div class="simulation-readings">
               {% for node_id, point in building_graph.points.items() if point.sensor %}
               <div class="simulation-node">

@@ -280,6 +280,10 @@ namespace GaKuna.Simulation
             if (GUILayout.Button("Previous")) SelectDemo((preset + agent.DemoScenarioCount - 1) % agent.DemoScenarioCount, startIndex);
             if (GUILayout.Button("Next")) SelectDemo((preset + 1) % agent.DemoScenarioCount, startIndex);
             GUILayout.EndHorizontal();
+            int scenario = GUILayout.SelectionGrid(preset,
+                Enumerable.Range(1, agent.DemoScenarioCount).Select(i => i.ToString()).ToArray(),
+                agent.DemoScenarioCount);
+            if (scenario != preset) SelectDemo(scenario, startIndex);
             GUILayout.Label("Start node");
             int start = GUILayout.SelectionGrid(startIndex, agent.Graph.Sensors.Select(i => agent.Graph.Ids[i].Substring(5)).ToArray(), 5);
             if (start != startIndex) SelectDemo(preset, start);

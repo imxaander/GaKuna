@@ -142,6 +142,23 @@ def run():
         if importlib.util.find_spec("onnx"):
             page.get_by_text("Simulated hazard routing", exact=True).click()
             page.locator("#simulation-enabled").check()
+            demos = json.loads(page.locator("#unity-demos").text_content())
+            assert len(demos) == 6
+            for index, demo in enumerate(demos):
+                with page.expect_response("**/api/prototype/simulated-routes") as pending:
+                    page.locator("#unity-preset").select_option(str(index))
+                response = pending.value
+                assert response.ok
+                actual = response.request.post_data_json
+                expected = demo["snapshot"]
+                shift = actual["timestamp"] - expected["timestamp"]
+                actual["timestamp"] -= shift
+                for node in actual["nodes"].values():
+                    for reading in node.values():
+                        reading["timestamp"] -= shift
+                assert actual == expected, demo["name"]
+            page.locator("#reset-profile").click()
+            expect(page.locator("[data-air-only]:checked")).to_have_count(4)
             page.locator("#map-report").check()
             page.wait_for_function("reportHits.length > 0")
             hit = page.evaluate("reportHits[0]")

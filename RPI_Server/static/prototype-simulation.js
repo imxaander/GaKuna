@@ -169,6 +169,35 @@ const GakunaSimulation = (() => {
 
     const mapReport = document.getElementById('map-report');
     const reports = {};
+    const demos = JSON.parse(document.getElementById('unity-demos').textContent);
+    const preset = document.getElementById('unity-preset');
+    const note = document.getElementById('preset-note');
+    function loadDemo(demo) {
+      const state = demo?.snapshot;
+      cameraMode.checked = false;
+      mapReport.checked = false;
+      for (const edge of Object.keys(reports)) delete reports[edge];
+      inputs.querySelectorAll('[data-air-only]').forEach(box => {
+        box.checked = state ? !state.nodes[box.dataset.airOnly].thermal : box.defaultChecked;
+      });
+      inputs.querySelectorAll('[data-sim-node]').forEach(field => {
+        const reading = state?.nodes[field.dataset.simNode][field.dataset.simSource];
+        field.value = state ? (reading?.value ?? '') : field.defaultValue;
+        field.dataset.age = reading ? state.timestamp - reading.timestamp : 0;
+      });
+      inputs.querySelectorAll('[data-sim-segment]').forEach(field => {
+        field.value = state ? state.segments[field.dataset.simSegment] : 'unknown';
+      });
+      schedule();
+    }
+    preset.addEventListener('change', () => {
+      if (preset.value !== '') loadDemo(demos[preset.value]);
+      else schedule();
+    });
+    document.getElementById('reset-profile').addEventListener('click', () => {
+      preset.value = '';
+      loadDemo(null);
+    });
     function snapshot() {
       const timestamp = Date.now() / 1000;
       const nodes = {};
@@ -181,7 +210,7 @@ const GakunaSimulation = (() => {
         if (!nodes[id]) nodes[id] = {};
         if (input.dataset.simSource === 'thermal' && inputs.querySelector('[data-air-only="' + id + '"]').checked) return;
         if (input.value !== '') {
-          nodes[id][input.dataset.simSource] = { value: Number(input.value), timestamp };
+          nodes[id][input.dataset.simSource] = { value: Number(input.value), timestamp: timestamp - Number(input.dataset.age || 0) };
         }
       });
       if (!cameraMode.checked) {
@@ -257,6 +286,14 @@ const GakunaSimulation = (() => {
 
     function schedule() {
       if (replay) return;
+      const aged = Array.from(inputs.querySelectorAll('[data-sim-node]'))
+        .filter(field => field.value && Number(field.dataset.age) > 0)
+        .map(field => field.dataset.simNode + ' ' + field.dataset.simSource + ' is ' + field.dataset.age + ' s old.');
+      if (demos.length) note.textContent = [
+        preset.value === '' ? 'Custom simulation.' : 'Unity simulation with five synthetic thermal sensors.',
+        preset.value === '3' ? 'Right stairs are unknown to the router.' : '',
+        ...aged
+      ].filter(Boolean).join(' ');
       resetComparison();
       revision += 1;
       clearTimeout(timer);
@@ -286,6 +323,9 @@ const GakunaSimulation = (() => {
 
     enabled.addEventListener('change', schedule);
     inputs.addEventListener('input', event => {
+      if (event.target === preset) return;
+      if (event.target !== mapReport) preset.value = '';
+      if (event.target.dataset.simNode) event.target.dataset.age = 0;
       const edge = event.target.dataset.simSegment;
       if (edge) reports[edge] = {condition: event.target.value, timestamp: Date.now() / 1000};
       schedule();
