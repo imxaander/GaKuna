@@ -11,15 +11,29 @@ import numpy as np
 MARKER_CLASSES = frozenset({"FIRE", "BLOCKAGE", "CLEAR"})
 
 
-def load_recognizer(config_path):
-    """Load explicitly configured local reference images."""
+def reference_config(config_path):
+    """Accept the existing manifest or a folder of class subdirectories."""
     config_path = Path(config_path)
+    if config_path.is_dir():
+        items = []
+        for label in sorted(MARKER_CLASSES):
+            for path in sorted((config_path / label).glob("*")):
+                if path.is_file() and not path.name.startswith(".") and path.suffix.lower() in (".jpg", ".jpeg", ".png"):
+                    name = path.relative_to(config_path).as_posix()
+                    items.append({"id": name, "class": label, "path": name})
+        return config_path, items
     with config_path.open(encoding="utf-8") as file:
         config = json.load(file)
     if not isinstance(config, dict) or set(config) != {"references"} or not isinstance(config["references"], list):
         raise ValueError("Marker configuration must contain a references list")
+    return config_path.parent, config["references"]
+
+
+def load_recognizer(config_path):
+    """Load explicitly configured local reference images."""
+    base, items = reference_config(config_path)
     references = {}
-    for reference in config["references"]:
+    for reference in items:
         if not isinstance(reference, dict) or set(reference) != {"id", "class", "path"}:
             raise ValueError("Each marker reference needs id, class and path")
         name, marker_class, path = reference["id"], reference["class"], reference["path"]
@@ -27,7 +41,7 @@ def load_recognizer(config_path):
             raise ValueError("Marker reference IDs must be unique nonempty strings")
         if not isinstance(path, str) or not path:
             raise ValueError(f"{name}: path must be a nonempty string")
-        image_path = config_path.parent / path
+        image_path = base / path
         image_bytes = image_path.read_bytes()
         if not image_bytes:
             raise ValueError(f"{name}: reference image is empty")
@@ -60,6 +74,7 @@ class PrintedMarkerRecognizer:
             if descriptors is None or len(keypoints) < 12:
                 raise ValueError(f"{name}: reference has too few visual features")
             self.references.append((name, marker_class, image.shape, keypoints, descriptors))
+        self.classes = frozenset(item[1] for item in self.references)
 
     @staticmethod
     def _gray(image, name):
@@ -195,8 +210,19 @@ def map_markers(detections, regions, edge_ids):
     return {"segments": states, "markers": mapped, "unmapped": unmapped}
 
 
+def load_camera_regions(path, camera_ids, edge_ids):
+    """Validate explicit normalized image regions before starting listeners."""
+    with Path(path).open(encoding="utf-8") as file:
+        regions = json.load(file)
+    if not isinstance(regions, dict) or set(regions).difference(camera_ids):
+        raise ValueError("Expected a mapping of registered camera IDs to regions")
+    for polygons in regions.values():
+        map_markers([], polygons, edge_ids)
+    return {key: value for key, value in regions.items() if value}
+
+
 def map_camera_observations(cameras, edge_ids, timestamp, max_age):
-    """Fuse explicitly simulated camera observations without assuming coverage."""
+    """Fuse calibrated observations without assuming coverage."""
     if not isinstance(cameras, list):
         raise ValueError("Camera observations must be a list")
     if (isinstance(timestamp, bool) or not isinstance(timestamp, (int, float))

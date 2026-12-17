@@ -9,6 +9,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from printed_markers import PrintedMarkerRecognizer, load_recognizer, map_camera_observations, map_markers
+from printed_markers import load_camera_regions
+from evaluate_markers import evaluate
 
 
 EDGE = "floor2_left_stairs|node_21"
@@ -35,6 +37,37 @@ class PrintedMarkerTests(unittest.TestCase):
             "fire": {"class": "FIRE", "image": self.fire},
             "blockage": {"class": "BLOCKAGE", "image": self.blockage},
         })
+
+    def test_camera_regions_require_known_camera_and_segment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "regions.json"
+            path.write_text(json.dumps({"cam_1": [REGION], "cam_2": []}))
+            self.assertEqual(load_camera_regions(path, ["cam_1", "cam_2"], [EDGE]), {"cam_1": [REGION]})
+            with self.assertRaises(ValueError):
+                load_camera_regions(path, ["cam_2"], [EDGE])
+            with self.assertRaises(ValueError):
+                load_camera_regions(path, ["cam_1", "cam_2"], [OTHER_EDGE])
+
+    def test_offline_metrics_and_reference_exclusion(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config, manifest = root / "refs.json", root / "photos.json"
+            config.write_text(json.dumps({"references": [
+                {"id": "fire", "class": "FIRE", "path": "fire.png"}]}))
+            frame = np.full((240, 320), 245, dtype=np.uint8)
+            for name, image in [("fire.png", self.fire), ("blank.png", frame)]:
+                (root / name).write_bytes(cv2.imencode(".png", image)[1].tobytes())
+            frame[40:190, 10:140] = self.fire
+            (root / "photo.png").write_bytes(cv2.imencode(".png", frame)[1].tobytes())
+            manifest.write_text(json.dumps([{"path": "blank.png", "labels": []},
+                                            {"path": "photo.png", "labels": ["FIRE"]}]))
+            report = evaluate(config, manifest)
+            self.assertEqual(report["exact_set_accuracy"], 1)
+            self.assertEqual(report["class_presence"]["FIRE"]["tp"], 1)
+            self.assertIsNone(report["class_presence"]["CLEAR"]["recall"])
+            manifest.write_text(json.dumps([{"path": "fire.png", "labels": ["FIRE"]}]))
+            with self.assertRaisesRegex(ValueError, "reference photo"):
+                evaluate(config, manifest)
 
     def test_detects_two_distinct_images_in_a_frame(self):
         frame = np.full((240, 320), 245, dtype=np.uint8)
