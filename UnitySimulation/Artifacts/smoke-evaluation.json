@@ -1,0 +1,431 @@
+{
+  "suite": "held-out-v1",
+  "graph_version": "gakuna-schematic-v1",
+  "model_sha256": "894e9488da2e8503c26a58554880a2f53206a832e7c6953905e6d425b48f696a",
+  "archive_sha256": "d966382e0efaf5e275fad1cd1fdb97f5006d54bead657831921064306cd5f41c",
+  "policy_output": "deterministic_discrete_actions",
+  "starts": 25,
+  "totals": {
+    "hazard_aware": {
+      "exits": 25,
+      "loops": 0,
+      "blocked": 0,
+      "stops": 0
+    },
+    "static_sign": {
+      "exits": 21,
+      "loops": 0,
+      "blocked": 4,
+      "stops": 0
+    },
+    "shortest_path": {
+      "exits": 24,
+      "loops": 0,
+      "blocked": 1,
+      "stops": 0
+    },
+    "ppo": {
+      "exits": 10,
+      "loops": 0,
+      "blocked": 0,
+      "stops": 15
+    }
+  },
+  "ppo": [
+    {
+      "case": "middle_and_right_stairs_blocked",
+      "start": "node_11",
+      "outcome": "exit",
+      "points": [
+        "node_11",
+        "floor1_hall_mid",
+        "floor1_exit"
+      ],
+      "reaches_exit": true,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 7.12,
+      "traversable_prefix_length": 7.12,
+      "heat_proxy_covered_length": 7.12,
+      "heat_proxy": 0.0
+    },
+    {
+      "case": "middle_and_right_stairs_blocked",
+      "start": "node_12",
+      "outcome": "exit",
+      "points": [
+        "node_12",
+        "floor1_hall_mid",
+        "floor1_exit"
+      ],
+      "reaches_exit": true,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 7.12,
+      "traversable_prefix_length": 7.12,
+      "heat_proxy_covered_length": 7.12,
+      "heat_proxy": 0.0
+    },
+    {
+      "case": "middle_and_right_stairs_blocked",
+      "start": "node_21",
+      "outcome": "stop",
+      "points": [
+        "node_21"
+      ],
+      "reaches_exit": false,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 0.0,
+      "traversable_prefix_length": 0.0,
+      "heat_proxy_covered_length": 0.0,
+      "heat_proxy": null
+    },
+    {
+      "case": "middle_and_right_stairs_blocked",
+      "start": "node_22",
+      "outcome": "stop",
+      "points": [
+        "node_22"
+      ],
+      "reaches_exit": false,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 0.0,
+      "traversable_prefix_length": 0.0,
+      "heat_proxy_covered_length": 0.0,
+      "heat_proxy": null
+    },
+    {
+      "case": "middle_and_right_stairs_blocked",
+      "start": "node_23",
+      "outcome": "stop",
+      "points": [
+        "node_23"
+      ],
+      "reaches_exit": false,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 0.0,
+      "traversable_prefix_length": 0.0,
+      "heat_proxy_covered_length": 0.0,
+      "heat_proxy": null
+    },
+    {
+      "case": "right_upper_approach_unobserved",
+      "start": "node_11",
+      "outcome": "exit",
+      "points": [
+        "node_11",
+        "floor1_hall_mid",
+        "floor1_exit"
+      ],
+      "reaches_exit": true,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 7.12,
+      "traversable_prefix_length": 7.12,
+      "heat_proxy_covered_length": 7.12,
+      "heat_proxy": 0.0
+    },
+    {
+      "case": "right_upper_approach_unobserved",
+      "start": "node_12",
+      "outcome": "exit",
+      "points": [
+        "node_12",
+        "floor1_hall_mid",
+        "floor1_exit"
+      ],
+      "reaches_exit": true,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 7.12,
+      "traversable_prefix_length": 7.12,
+      "heat_proxy_covered_length": 7.12,
+      "heat_proxy": 0.0
+    },
+    {
+      "case": "right_upper_approach_unobserved",
+      "start": "node_21",
+      "outcome": "stop",
+      "points": [
+        "node_21"
+      ],
+      "reaches_exit": false,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 0.0,
+      "traversable_prefix_length": 0.0,
+      "heat_proxy_covered_length": 0.0,
+      "heat_proxy": null
+    },
+    {
+      "case": "right_upper_approach_unobserved",
+      "start": "node_22",
+      "outcome": "stop",
+      "points": [
+        "node_22"
+      ],
+      "reaches_exit": false,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 0.0,
+      "traversable_prefix_length": 0.0,
+      "heat_proxy_covered_length": 0.0,
+      "heat_proxy": null
+    },
+    {
+      "case": "right_upper_approach_unobserved",
+      "start": "node_23",
+      "outcome": "stop",
+      "points": [
+        "node_23"
+      ],
+      "reaches_exit": false,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 0.0,
+      "traversable_prefix_length": 0.0,
+      "heat_proxy_covered_length": 0.0,
+      "heat_proxy": null
+    },
+    {
+      "case": "mixed_heat_right_with_stale_thermal",
+      "start": "node_11",
+      "outcome": "exit",
+      "points": [
+        "node_11",
+        "floor1_hall_mid",
+        "floor1_exit"
+      ],
+      "reaches_exit": true,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 7.12,
+      "traversable_prefix_length": 7.12,
+      "heat_proxy_covered_length": 7.12,
+      "heat_proxy": 1.5775700000000001
+    },
+    {
+      "case": "mixed_heat_right_with_stale_thermal",
+      "start": "node_12",
+      "outcome": "exit",
+      "points": [
+        "node_12",
+        "floor1_hall_mid",
+        "floor1_exit"
+      ],
+      "reaches_exit": true,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 7.12,
+      "traversable_prefix_length": 7.12,
+      "heat_proxy_covered_length": 7.12,
+      "heat_proxy": 3.56307
+    },
+    {
+      "case": "mixed_heat_right_with_stale_thermal",
+      "start": "node_21",
+      "outcome": "stop",
+      "points": [
+        "node_21"
+      ],
+      "reaches_exit": false,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 0.0,
+      "traversable_prefix_length": 0.0,
+      "heat_proxy_covered_length": 0.0,
+      "heat_proxy": null
+    },
+    {
+      "case": "mixed_heat_right_with_stale_thermal",
+      "start": "node_22",
+      "outcome": "stop",
+      "points": [
+        "node_22"
+      ],
+      "reaches_exit": false,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 0.0,
+      "traversable_prefix_length": 0.0,
+      "heat_proxy_covered_length": 0.0,
+      "heat_proxy": null
+    },
+    {
+      "case": "mixed_heat_right_with_stale_thermal",
+      "start": "node_23",
+      "outcome": "stop",
+      "points": [
+        "node_23"
+      ],
+      "reaches_exit": false,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 0.0,
+      "traversable_prefix_length": 0.0,
+      "heat_proxy_covered_length": 0.0,
+      "heat_proxy": null
+    },
+    {
+      "case": "false_block_report_middle",
+      "start": "node_11",
+      "outcome": "exit",
+      "points": [
+        "node_11",
+        "floor1_hall_mid",
+        "floor1_exit"
+      ],
+      "reaches_exit": true,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 7.12,
+      "traversable_prefix_length": 7.12,
+      "heat_proxy_covered_length": 7.12,
+      "heat_proxy": 0.0
+    },
+    {
+      "case": "false_block_report_middle",
+      "start": "node_12",
+      "outcome": "exit",
+      "points": [
+        "node_12",
+        "floor1_hall_mid",
+        "floor1_exit"
+      ],
+      "reaches_exit": true,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 7.12,
+      "traversable_prefix_length": 7.12,
+      "heat_proxy_covered_length": 7.12,
+      "heat_proxy": 0.0
+    },
+    {
+      "case": "false_block_report_middle",
+      "start": "node_21",
+      "outcome": "stop",
+      "points": [
+        "node_21"
+      ],
+      "reaches_exit": false,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 0.0,
+      "traversable_prefix_length": 0.0,
+      "heat_proxy_covered_length": 0.0,
+      "heat_proxy": null
+    },
+    {
+      "case": "false_block_report_middle",
+      "start": "node_22",
+      "outcome": "stop",
+      "points": [
+        "node_22"
+      ],
+      "reaches_exit": false,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 0.0,
+      "traversable_prefix_length": 0.0,
+      "heat_proxy_covered_length": 0.0,
+      "heat_proxy": null
+    },
+    {
+      "case": "false_block_report_middle",
+      "start": "node_23",
+      "outcome": "stop",
+      "points": [
+        "node_23"
+      ],
+      "reaches_exit": false,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 0.0,
+      "traversable_prefix_length": 0.0,
+      "heat_proxy_covered_length": 0.0,
+      "heat_proxy": null
+    },
+    {
+      "case": "right_stairs_blocked_left_warm_middle_unknown",
+      "start": "node_11",
+      "outcome": "exit",
+      "points": [
+        "node_11",
+        "floor1_hall_mid",
+        "floor1_exit"
+      ],
+      "reaches_exit": true,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 7.12,
+      "traversable_prefix_length": 7.12,
+      "heat_proxy_covered_length": 7.12,
+      "heat_proxy": 2.6649000000000003
+    },
+    {
+      "case": "right_stairs_blocked_left_warm_middle_unknown",
+      "start": "node_12",
+      "outcome": "exit",
+      "points": [
+        "node_12",
+        "floor1_hall_mid",
+        "floor1_exit"
+      ],
+      "reaches_exit": true,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 7.12,
+      "traversable_prefix_length": 7.12,
+      "heat_proxy_covered_length": 7.12,
+      "heat_proxy": 1.1799000000000002
+    },
+    {
+      "case": "right_stairs_blocked_left_warm_middle_unknown",
+      "start": "node_21",
+      "outcome": "stop",
+      "points": [
+        "node_21"
+      ],
+      "reaches_exit": false,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 0.0,
+      "traversable_prefix_length": 0.0,
+      "heat_proxy_covered_length": 0.0,
+      "heat_proxy": null
+    },
+    {
+      "case": "right_stairs_blocked_left_warm_middle_unknown",
+      "start": "node_22",
+      "outcome": "stop",
+      "points": [
+        "node_22"
+      ],
+      "reaches_exit": false,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 0.0,
+      "traversable_prefix_length": 0.0,
+      "heat_proxy_covered_length": 0.0,
+      "heat_proxy": null
+    },
+    {
+      "case": "right_stairs_blocked_left_warm_middle_unknown",
+      "start": "node_23",
+      "outcome": "stop",
+      "points": [
+        "node_23"
+      ],
+      "reaches_exit": false,
+      "has_loop": false,
+      "blocked_edges_chosen": [],
+      "planned_length": 0.0,
+      "traversable_prefix_length": 0.0,
+      "heat_proxy_covered_length": 0.0,
+      "heat_proxy": null
+    }
+  ]
+}
