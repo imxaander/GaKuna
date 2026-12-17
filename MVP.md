@@ -37,3 +37,11 @@ Enable Simulated hazard routing and select Report on map. Show both floors to se
 Assumed clear and Unknown set the passage state. Blocked and Elevated temperature both exclude the segment from routing. Elevated temperature is a manual scenario assumption, independent of sensor readings and the heatmap. PPO receives the same closure. Camera simulation ignores manual reports.
 
 Start a recording before edits to retain the initial frame. Each calculated frame contains the latest report per edited segment with Unix time in seconds, routes and sign previews. Rapid edits can share a frame. A null preview means an uncertain or unmapped direction. STOP indicates no route. Download the recording for analysis. These controls send no device commands.
+
+## Read-only fleet check
+
+With the dashboard running, system power on and hardware control off, open a second PowerShell window in the release folder and run:
+
+    .\.venv\Scripts\python.exe RPI_Server/preflight.py
+
+Exit code 0 means all five nodes reported protocol 3, system on, disarmed STOP, telemetry and air temperature at most five seconds old, and Node 23 had a current routing thermal report. The check reads local APIs only. It cannot confirm physical output, audio, calibration, sustained connectivity or watchdog timing.
