@@ -15,50 +15,7 @@ from routing import EDGE_IDS, GRAPH, MAX_AGE_SECONDS, SENSOR_IDS
 from simulation_evaluation import score_route
 
 
-IDS = sorted(GRAPH["points"])
-EDGES = sorted(EDGE_IDS)
-OUTPUT = "deterministic_discrete_actions"
-
-
-def inputs(snapshot, current):
-    # Match RoutingAgent.CollectObservations and WriteDiscreteActionMask.
-    values = [point == current for point in IDS]
-    for node in sorted(SENSOR_IDS):
-        for key, offset, scale in (("air", 25, 20), ("thermal", 30, 50)):
-            reading = snapshot["nodes"].get(node, {}).get(key)
-            fresh = reading is not None and 0 <= snapshot["timestamp"] - reading["timestamp"] <= MAX_AGE_SECONDS
-            value = (reading["value"] - offset) / scale if fresh else 0
-            values.extend((fresh, min(1, max(0, value))))
-    available = set()
-    for edge in EDGES:
-        state = snapshot["segments"].get(edge)
-        values.extend((state == "clear", state == "blocked", state not in ("clear", "blocked")))
-        pair = edge.split("|")
-        if current in pair and state != "blocked":
-            available.update(set(pair) - {current})
-    # ML-Agents supplies one for an enabled action. STOP is always enabled.
-    mask = [point in available for point in IDS] + [True]
-    return {"obs_0": np.array([values], np.float32), "action_masks": np.array([mask], np.float32)}
-
-
-def rollout(model, case, start):
-    path = [start]
-    while True:
-        feed = inputs(case["snapshot"], path[-1])
-        action = int(model.run([OUTPUT], feed)[0].item())
-        if not 0 <= action <= len(IDS) or not feed["action_masks"][0, action]:
-            raise ValueError(f"Invalid policy action {action} from {path[-1]}")
-        if action == len(IDS):
-            return path, "stop"
-        point = IDS[action]
-        edge = "|".join(sorted((path[-1], point)))
-        path.append(point)
-        if edge in case["truth_blocked_edges"]:
-            return path, "blocked"
-        if point in path[:-1]:
-            return path, "loop"
-        if point == GRAPH["exit"]:
-            return path, "exit"
+from ppo_policy import IDS, EDGES, OUTPUT, inputs, rollout
 
 
 def evaluate(model_path, archive):

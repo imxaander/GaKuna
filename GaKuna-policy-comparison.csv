@@ -1,0 +1,101 @@
+case,scenario,start,policy,outcome,path,planned_length,traversable_length,heat_coverage_length,heat_proxy
+7,middle_and_right_stairs_blocked,node_11,ppo,exit,node_11 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+7,middle_and_right_stairs_blocked,node_11,hazard_aware,exit,node_11 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+7,middle_and_right_stairs_blocked,node_11,static_sign,exit,node_11 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+7,middle_and_right_stairs_blocked,node_11,shortest_path,exit,node_11 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+7,middle_and_right_stairs_blocked,node_12,ppo,exit,node_12 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+7,middle_and_right_stairs_blocked,node_12,hazard_aware,exit,node_12 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+7,middle_and_right_stairs_blocked,node_12,static_sign,exit,node_12 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+7,middle_and_right_stairs_blocked,node_12,shortest_path,exit,node_12 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+7,middle_and_right_stairs_blocked,node_21,ppo,loop,node_21 > node_22 > floor2_mid_stairs > node_22,14.059999999999999,14.059999999999999,14.059999999999999,0
+7,middle_and_right_stairs_blocked,node_21,hazard_aware,exit,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,16.474297129453614,16.474297129453614,16.474297129453614,0
+7,middle_and_right_stairs_blocked,node_21,static_sign,exit,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,16.474297129453614,16.474297129453614,16.474297129453614,0
+7,middle_and_right_stairs_blocked,node_21,shortest_path,exit,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,16.474297129453614,16.474297129453614,16.474297129453614,0
+7,middle_and_right_stairs_blocked,node_22,ppo,loop,node_22 > floor2_mid_stairs > node_22,8.559999999999999,8.559999999999999,8.559999999999999,0
+7,middle_and_right_stairs_blocked,node_22,hazard_aware,exit,node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,21.974297129453614,21.974297129453614,21.974297129453614,0
+7,middle_and_right_stairs_blocked,node_22,static_sign,blocked,node_22 > floor2_mid_stairs > floor1_mid_stairs > floor1_hall_mid > floor1_exit,12.829999999999998,4.279999999999999,4.279999999999999,0
+7,middle_and_right_stairs_blocked,node_22,shortest_path,exit,node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,21.974297129453614,21.974297129453614,21.974297129453614,0
+7,middle_and_right_stairs_blocked,node_23,ppo,loop,node_23 > node_22 > floor2_mid_stairs > node_22,14.059999999999999,14.059999999999999,14.059999999999999,0
+7,middle_and_right_stairs_blocked,node_23,hazard_aware,exit,node_23 > node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,27.474297129453614,27.474297129453614,27.474297129453614,0
+7,middle_and_right_stairs_blocked,node_23,static_sign,blocked,node_23 > floor2_right_stairs > floor1_right_stairs > node_12 > floor1_hall_mid > floor1_exit,16.474297129453614,3.3521485647268077,3.3521485647268077,0
+7,middle_and_right_stairs_blocked,node_23,shortest_path,exit,node_23 > node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,27.474297129453614,27.474297129453614,27.474297129453614,0
+8,right_upper_approach_unobserved,node_11,ppo,exit,node_11 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+8,right_upper_approach_unobserved,node_11,hazard_aware,exit,node_11 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+8,right_upper_approach_unobserved,node_11,static_sign,exit,node_11 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+8,right_upper_approach_unobserved,node_11,shortest_path,exit,node_11 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+8,right_upper_approach_unobserved,node_12,ppo,exit,node_12 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+8,right_upper_approach_unobserved,node_12,hazard_aware,exit,node_12 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+8,right_upper_approach_unobserved,node_12,static_sign,exit,node_12 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+8,right_upper_approach_unobserved,node_12,shortest_path,exit,node_12 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+8,right_upper_approach_unobserved,node_21,ppo,exit,node_21 > node_22 > floor2_mid_stairs > floor1_mid_stairs > floor1_hall_mid > floor1_exit,18.330000000000002,18.330000000000002,11.399999999999999,0
+8,right_upper_approach_unobserved,node_21,hazard_aware,exit,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,16.474297129453614,16.474297129453614,16.474297129453614,0
+8,right_upper_approach_unobserved,node_21,static_sign,exit,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,16.474297129453614,16.474297129453614,16.474297129453614,0
+8,right_upper_approach_unobserved,node_21,shortest_path,exit,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,16.474297129453614,16.474297129453614,16.474297129453614,0
+8,right_upper_approach_unobserved,node_22,ppo,exit,node_22 > floor2_mid_stairs > floor1_mid_stairs > floor1_hall_mid > floor1_exit,12.829999999999998,12.829999999999998,5.8999999999999995,0
+8,right_upper_approach_unobserved,node_22,hazard_aware,exit,node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,21.974297129453614,21.974297129453614,21.974297129453614,0
+8,right_upper_approach_unobserved,node_22,static_sign,exit,node_22 > floor2_mid_stairs > floor1_mid_stairs > floor1_hall_mid > floor1_exit,12.829999999999998,12.829999999999998,5.8999999999999995,0
+8,right_upper_approach_unobserved,node_22,shortest_path,exit,node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,21.974297129453614,21.974297129453614,21.974297129453614,0
+8,right_upper_approach_unobserved,node_23,ppo,exit,node_23 > node_22 > floor2_mid_stairs > floor1_mid_stairs > floor1_hall_mid > floor1_exit,18.330000000000002,18.330000000000002,11.399999999999999,0
+8,right_upper_approach_unobserved,node_23,hazard_aware,exit,node_23 > node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,27.474297129453614,27.474297129453614,27.474297129453614,0
+8,right_upper_approach_unobserved,node_23,static_sign,blocked,node_23 > floor2_right_stairs > floor1_right_stairs > node_12 > floor1_hall_mid > floor1_exit,16.474297129453614,0,0,
+8,right_upper_approach_unobserved,node_23,shortest_path,blocked,node_23 > floor2_right_stairs > floor1_right_stairs > node_12 > floor1_hall_mid > floor1_exit,16.474297129453614,0,0,
+9,mixed_heat_right_with_stale_thermal,node_11,ppo,exit,node_11 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,1.5775700000000001
+9,mixed_heat_right_with_stale_thermal,node_11,hazard_aware,exit,node_11 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,1.5775700000000001
+9,mixed_heat_right_with_stale_thermal,node_11,static_sign,exit,node_11 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,1.5775700000000001
+9,mixed_heat_right_with_stale_thermal,node_11,shortest_path,exit,node_11 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,1.5775700000000001
+9,mixed_heat_right_with_stale_thermal,node_12,ppo,exit,node_12 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,3.56307
+9,mixed_heat_right_with_stale_thermal,node_12,hazard_aware,exit,node_12 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,3.56307
+9,mixed_heat_right_with_stale_thermal,node_12,static_sign,exit,node_12 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,3.56307
+9,mixed_heat_right_with_stale_thermal,node_12,shortest_path,exit,node_12 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,3.56307
+9,mixed_heat_right_with_stale_thermal,node_21,ppo,exit,node_21 > node_22 > floor2_mid_stairs > floor1_mid_stairs > floor1_hall_mid > floor1_exit,18.330000000000002,18.330000000000002,11.399999999999999,0.5893477777777778
+9,mixed_heat_right_with_stale_thermal,node_21,hazard_aware,exit,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,16.474297129453614,16.474297129453614,16.474297129453614,1.5775700000000001
+9,mixed_heat_right_with_stale_thermal,node_21,static_sign,exit,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,16.474297129453614,16.474297129453614,16.474297129453614,1.5775700000000001
+9,mixed_heat_right_with_stale_thermal,node_21,shortest_path,exit,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,16.474297129453614,16.474297129453614,16.474297129453614,1.5775700000000001
+9,mixed_heat_right_with_stale_thermal,node_22,ppo,exit,node_22 > floor2_mid_stairs > floor1_mid_stairs > floor1_hall_mid > floor1_exit,12.829999999999998,12.829999999999998,5.8999999999999995,0.5868014814814815
+9,mixed_heat_right_with_stale_thermal,node_22,hazard_aware,exit,node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,21.974297129453614,21.974297129453614,21.974297129453614,1.5801162962962962
+9,mixed_heat_right_with_stale_thermal,node_22,static_sign,exit,node_22 > floor2_mid_stairs > floor1_mid_stairs > floor1_hall_mid > floor1_exit,12.829999999999998,12.829999999999998,5.8999999999999995,0.5868014814814815
+9,mixed_heat_right_with_stale_thermal,node_22,shortest_path,exit,node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,21.974297129453614,21.974297129453614,21.974297129453614,1.5801162962962962
+9,mixed_heat_right_with_stale_thermal,node_23,ppo,exit,node_23 > node_22 > floor2_mid_stairs > floor1_mid_stairs > floor1_hall_mid > floor1_exit,18.330000000000002,18.330000000000002,11.399999999999999,1.8242962313860254
+9,mixed_heat_right_with_stale_thermal,node_23,hazard_aware,exit,node_23 > node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,27.474297129453614,27.474297129453614,27.474297129453614,2.8176110462008404
+9,mixed_heat_right_with_stale_thermal,node_23,static_sign,exit,node_23 > floor2_right_stairs > floor1_right_stairs > node_12 > floor1_hall_mid > floor1_exit,16.474297129453614,16.474297129453614,16.474297129453614,9.043132997391648
+9,mixed_heat_right_with_stale_thermal,node_23,shortest_path,exit,node_23 > floor2_right_stairs > floor1_right_stairs > node_12 > floor1_hall_mid > floor1_exit,16.474297129453614,16.474297129453614,16.474297129453614,9.043132997391648
+10,false_block_report_middle,node_11,ppo,exit,node_11 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+10,false_block_report_middle,node_11,hazard_aware,exit,node_11 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+10,false_block_report_middle,node_11,static_sign,exit,node_11 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+10,false_block_report_middle,node_11,shortest_path,exit,node_11 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+10,false_block_report_middle,node_12,ppo,exit,node_12 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+10,false_block_report_middle,node_12,hazard_aware,exit,node_12 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+10,false_block_report_middle,node_12,static_sign,exit,node_12 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+10,false_block_report_middle,node_12,shortest_path,exit,node_12 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,0
+10,false_block_report_middle,node_21,ppo,loop,node_21 > node_22 > floor2_mid_stairs > node_22,14.059999999999999,14.059999999999999,14.059999999999999,0
+10,false_block_report_middle,node_21,hazard_aware,exit,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,16.474297129453614,16.474297129453614,16.474297129453614,0
+10,false_block_report_middle,node_21,static_sign,exit,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,16.474297129453614,16.474297129453614,16.474297129453614,0
+10,false_block_report_middle,node_21,shortest_path,exit,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,16.474297129453614,16.474297129453614,16.474297129453614,0
+10,false_block_report_middle,node_22,ppo,loop,node_22 > floor2_mid_stairs > node_22,8.559999999999999,8.559999999999999,8.559999999999999,0
+10,false_block_report_middle,node_22,hazard_aware,exit,node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,21.974297129453614,21.974297129453614,21.974297129453614,0
+10,false_block_report_middle,node_22,static_sign,exit,node_22 > floor2_mid_stairs > floor1_mid_stairs > floor1_hall_mid > floor1_exit,12.829999999999998,12.829999999999998,5.8999999999999995,0
+10,false_block_report_middle,node_22,shortest_path,exit,node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,21.974297129453614,21.974297129453614,21.974297129453614,0
+10,false_block_report_middle,node_23,ppo,loop,node_23 > node_22 > floor2_mid_stairs > node_22,14.059999999999999,14.059999999999999,14.059999999999999,0
+10,false_block_report_middle,node_23,hazard_aware,exit,node_23 > floor2_right_stairs > floor1_right_stairs > node_12 > floor1_hall_mid > floor1_exit,16.474297129453614,16.474297129453614,16.474297129453614,0
+10,false_block_report_middle,node_23,static_sign,exit,node_23 > floor2_right_stairs > floor1_right_stairs > node_12 > floor1_hall_mid > floor1_exit,16.474297129453614,16.474297129453614,16.474297129453614,0
+10,false_block_report_middle,node_23,shortest_path,exit,node_23 > floor2_right_stairs > floor1_right_stairs > node_12 > floor1_hall_mid > floor1_exit,16.474297129453614,16.474297129453614,16.474297129453614,0
+11,right_stairs_blocked_left_warm_middle_unknown,node_11,ppo,exit,node_11 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,2.6649000000000003
+11,right_stairs_blocked_left_warm_middle_unknown,node_11,hazard_aware,exit,node_11 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,2.6649000000000003
+11,right_stairs_blocked_left_warm_middle_unknown,node_11,static_sign,exit,node_11 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,2.6649000000000003
+11,right_stairs_blocked_left_warm_middle_unknown,node_11,shortest_path,exit,node_11 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,2.6649000000000003
+11,right_stairs_blocked_left_warm_middle_unknown,node_12,ppo,exit,node_12 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,1.1799000000000002
+11,right_stairs_blocked_left_warm_middle_unknown,node_12,hazard_aware,exit,node_12 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,1.1799000000000002
+11,right_stairs_blocked_left_warm_middle_unknown,node_12,static_sign,exit,node_12 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,1.1799000000000002
+11,right_stairs_blocked_left_warm_middle_unknown,node_12,shortest_path,exit,node_12 > floor1_hall_mid > floor1_exit,7.12,7.12,7.12,1.1799000000000002
+11,right_stairs_blocked_left_warm_middle_unknown,node_21,ppo,exit,node_21 > node_22 > floor2_mid_stairs > floor1_mid_stairs > floor1_hall_mid > floor1_exit,18.330000000000002,18.330000000000002,11.399999999999999,2.365474137711595
+11,right_stairs_blocked_left_warm_middle_unknown,node_21,hazard_aware,exit,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,16.474297129453614,16.474297129453614,16.474297129453614,8.462145143977418
+11,right_stairs_blocked_left_warm_middle_unknown,node_21,static_sign,exit,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,16.474297129453614,16.474297129453614,16.474297129453614,8.462145143977418
+11,right_stairs_blocked_left_warm_middle_unknown,node_21,shortest_path,exit,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,16.474297129453614,16.474297129453614,16.474297129453614,8.462145143977418
+11,right_stairs_blocked_left_warm_middle_unknown,node_22,ppo,exit,node_22 > floor2_mid_stairs > floor1_mid_stairs > floor1_hall_mid > floor1_exit,12.829999999999998,12.829999999999998,5.8999999999999995,0.440482304526749
+11,right_stairs_blocked_left_warm_middle_unknown,node_22,hazard_aware,exit,node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,21.974297129453614,21.974297129453614,21.974297129453614,10.387136977162264
+11,right_stairs_blocked_left_warm_middle_unknown,node_22,static_sign,exit,node_22 > floor2_mid_stairs > floor1_mid_stairs > floor1_hall_mid > floor1_exit,12.829999999999998,12.829999999999998,5.8999999999999995,0.440482304526749
+11,right_stairs_blocked_left_warm_middle_unknown,node_22,shortest_path,exit,node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,21.974297129453614,21.974297129453614,21.974297129453614,10.387136977162264
+11,right_stairs_blocked_left_warm_middle_unknown,node_23,ppo,exit,node_23 > node_22 > floor2_mid_stairs > floor1_mid_stairs > floor1_hall_mid > floor1_exit,18.330000000000002,18.330000000000002,11.399999999999999,0.4444432098765433
+11,right_stairs_blocked_left_warm_middle_unknown,node_23,hazard_aware,exit,node_23 > node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,27.474297129453614,27.474297129453614,27.474297129453614,10.391097882512057
+11,right_stairs_blocked_left_warm_middle_unknown,node_23,static_sign,blocked,node_23 > floor2_right_stairs > floor1_right_stairs > node_12 > floor1_hall_mid > floor1_exit,16.474297129453614,3.3521485647268077,3.3521485647268077,0
+11,right_stairs_blocked_left_warm_middle_unknown,node_23,shortest_path,exit,node_23 > node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,27.474297129453614,27.474297129453614,27.474297129453614,10.391097882512057

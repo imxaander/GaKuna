@@ -1,0 +1,57 @@
+{
+  "reference": {
+    "stop": 170,
+    "accepted_plans": 40,
+    "all_exit": 2,
+    "hidden_block_paths": 0,
+    "exit": 30
+  },
+  "v2_first": {
+    "unverified": 141,
+    "accepted_plans": 0,
+    "all_exit": 0,
+    "hidden_block_paths": 38,
+    "exit": 21,
+    "cycle": 12,
+    "blocked": 26
+  },
+  "41209": {
+    "stop": 200,
+    "accepted_plans": 27,
+    "all_exit": 0,
+    "hidden_block_paths": 0
+  },
+  "41209_checked": {
+    "stop": 170,
+    "accepted_plans": 40,
+    "all_exit": 2,
+    "hidden_block_paths": 0,
+    "exit": 30
+  },
+  "41210": {
+    "stop": 200,
+    "accepted_plans": 27,
+    "all_exit": 0,
+    "hidden_block_paths": 0
+  },
+  "41210_checked": {
+    "stop": 170,
+    "accepted_plans": 40,
+    "all_exit": 2,
+    "hidden_block_paths": 0,
+    "exit": 30
+  },
+  "41211": {
+    "stop": 200,
+    "accepted_plans": 27,
+    "all_exit": 0,
+    "hidden_block_paths": 0
+  },
+  "41211_checked": {
+    "stop": 170,
+    "accepted_plans": 40,
+    "all_exit": 2,
+    "hidden_block_paths": 0,
+    "exit": 30
+  }
+}

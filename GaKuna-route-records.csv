@@ -1,0 +1,56 @@
+case,archive,run,start,status,stairs,uncertain_edges,route,input_match
+1,base,clear,node_11,prototype,,0,node_11 > floor1_hall_mid > floor1_exit,dashboard inputs match
+1,base,clear,node_12,prototype,,0,node_12 > floor1_hall_mid > floor1_exit,dashboard inputs match
+1,base,clear,node_21,prototype,floor2_left_stairs,0,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,dashboard inputs match
+1,base,clear,node_22,prototype,floor2_left_stairs,0,node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,dashboard inputs match
+1,base,clear,node_23,prototype,floor2_right_stairs,0,node_23 > floor2_right_stairs > floor1_right_stairs > node_12 > floor1_hall_mid > floor1_exit,dashboard inputs match
+2,base,hot_left,node_11,prototype,,0,node_11 > floor1_hall_mid > floor1_exit,dashboard inputs match
+2,base,hot_left,node_12,prototype,,0,node_12 > floor1_hall_mid > floor1_exit,dashboard inputs match
+2,base,hot_left,node_21,prototype,floor2_right_stairs,0,node_21 > node_22 > node_23 > floor2_right_stairs > floor1_right_stairs > node_12 > floor1_hall_mid > floor1_exit,dashboard inputs match
+2,base,hot_left,node_22,prototype,floor2_right_stairs,0,node_22 > node_23 > floor2_right_stairs > floor1_right_stairs > node_12 > floor1_hall_mid > floor1_exit,dashboard inputs match
+2,base,hot_left,node_23,prototype,floor2_right_stairs,0,node_23 > floor2_right_stairs > floor1_right_stairs > node_12 > floor1_hall_mid > floor1_exit,dashboard inputs match
+3,base,reported_stair_block,node_11,prototype,,0,node_11 > floor1_hall_mid > floor1_exit,dashboard inputs match
+3,base,reported_stair_block,node_12,prototype,,0,node_12 > floor1_hall_mid > floor1_exit,dashboard inputs match
+3,base,reported_stair_block,node_21,prototype,floor2_right_stairs,0,node_21 > node_22 > node_23 > floor2_right_stairs > floor1_right_stairs > node_12 > floor1_hall_mid > floor1_exit,dashboard inputs match
+3,base,reported_stair_block,node_22,prototype,floor2_right_stairs,0,node_22 > node_23 > floor2_right_stairs > floor1_right_stairs > node_12 > floor1_hall_mid > floor1_exit,dashboard inputs match
+3,base,reported_stair_block,node_23,prototype,floor2_right_stairs,0,node_23 > floor2_right_stairs > floor1_right_stairs > node_12 > floor1_hall_mid > floor1_exit,dashboard inputs match
+4,base,unobserved_stair_block,node_11,prototype,,0,node_11 > floor1_hall_mid > floor1_exit,dashboard inputs match
+4,base,unobserved_stair_block,node_12,prototype,,0,node_12 > floor1_hall_mid > floor1_exit,dashboard inputs match
+4,base,unobserved_stair_block,node_21,prototype,floor2_right_stairs,0,node_21 > node_22 > node_23 > floor2_right_stairs > floor1_right_stairs > node_12 > floor1_hall_mid > floor1_exit,dashboard inputs match
+4,base,unobserved_stair_block,node_22,prototype,floor2_right_stairs,0,node_22 > node_23 > floor2_right_stairs > floor1_right_stairs > node_12 > floor1_hall_mid > floor1_exit,dashboard inputs match
+4,base,unobserved_stair_block,node_23,prototype,floor2_right_stairs,0,node_23 > floor2_right_stairs > floor1_right_stairs > node_12 > floor1_hall_mid > floor1_exit,dashboard inputs match
+5,base,stale_thermal,node_11,prototype,,0,node_11 > floor1_hall_mid > floor1_exit,expired instead of blank
+5,base,stale_thermal,node_12,prototype,,0,node_12 > floor1_hall_mid > floor1_exit,expired instead of blank
+5,base,stale_thermal,node_21,provisional,floor2_left_stairs,1,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,expired instead of blank
+5,base,stale_thermal,node_22,provisional,floor2_left_stairs,2,node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,expired instead of blank
+5,base,stale_thermal,node_23,provisional,floor2_right_stairs,1,node_23 > floor2_right_stairs > floor1_right_stairs > node_12 > floor1_hall_mid > floor1_exit,expired instead of blank
+6,base,exit_blocked,node_11,no_route,,,,dashboard inputs match
+6,base,exit_blocked,node_12,no_route,,,,dashboard inputs match
+6,base,exit_blocked,node_21,no_route,,,,dashboard inputs match
+6,base,exit_blocked,node_22,no_route,,,,dashboard inputs match
+6,base,exit_blocked,node_23,no_route,,,,dashboard inputs match
+7,held-out,middle_and_right_stairs_blocked,node_11,prototype,,0,node_11 > floor1_hall_mid > floor1_exit,dashboard inputs match
+7,held-out,middle_and_right_stairs_blocked,node_12,prototype,,0,node_12 > floor1_hall_mid > floor1_exit,dashboard inputs match
+7,held-out,middle_and_right_stairs_blocked,node_21,prototype,floor2_left_stairs,0,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,dashboard inputs match
+7,held-out,middle_and_right_stairs_blocked,node_22,prototype,floor2_left_stairs,0,node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,dashboard inputs match
+7,held-out,middle_and_right_stairs_blocked,node_23,prototype,floor2_left_stairs,0,node_23 > node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,dashboard inputs match
+8,held-out,right_upper_approach_unobserved,node_11,prototype,,0,node_11 > floor1_hall_mid > floor1_exit,dashboard inputs match
+8,held-out,right_upper_approach_unobserved,node_12,prototype,,0,node_12 > floor1_hall_mid > floor1_exit,dashboard inputs match
+8,held-out,right_upper_approach_unobserved,node_21,prototype,floor2_left_stairs,0,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,dashboard inputs match
+8,held-out,right_upper_approach_unobserved,node_22,prototype,floor2_left_stairs,0,node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,dashboard inputs match
+8,held-out,right_upper_approach_unobserved,node_23,prototype,floor2_left_stairs,0,node_23 > node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,dashboard inputs match
+9,held-out,mixed_heat_right_with_stale_thermal,node_11,prototype,,0,node_11 > floor1_hall_mid > floor1_exit,expired instead of blank
+9,held-out,mixed_heat_right_with_stale_thermal,node_12,prototype,,0,node_12 > floor1_hall_mid > floor1_exit,expired instead of blank
+9,held-out,mixed_heat_right_with_stale_thermal,node_21,prototype,floor2_left_stairs,0,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,expired instead of blank
+9,held-out,mixed_heat_right_with_stale_thermal,node_22,provisional,floor2_left_stairs,1,node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,expired instead of blank
+9,held-out,mixed_heat_right_with_stale_thermal,node_23,provisional,floor2_left_stairs,2,node_23 > node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,expired instead of blank
+10,held-out,false_block_report_middle,node_11,prototype,,0,node_11 > floor1_hall_mid > floor1_exit,dashboard inputs match
+10,held-out,false_block_report_middle,node_12,prototype,,0,node_12 > floor1_hall_mid > floor1_exit,dashboard inputs match
+10,held-out,false_block_report_middle,node_21,prototype,floor2_left_stairs,0,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,dashboard inputs match
+10,held-out,false_block_report_middle,node_22,prototype,floor2_left_stairs,0,node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,dashboard inputs match
+10,held-out,false_block_report_middle,node_23,prototype,floor2_right_stairs,0,node_23 > floor2_right_stairs > floor1_right_stairs > node_12 > floor1_hall_mid > floor1_exit,dashboard inputs match
+11,held-out,right_stairs_blocked_left_warm_middle_unknown,node_11,prototype,,0,node_11 > floor1_hall_mid > floor1_exit,dashboard inputs match
+11,held-out,right_stairs_blocked_left_warm_middle_unknown,node_12,prototype,,0,node_12 > floor1_hall_mid > floor1_exit,dashboard inputs match
+11,held-out,right_stairs_blocked_left_warm_middle_unknown,node_21,prototype,floor2_left_stairs,0,node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,dashboard inputs match
+11,held-out,right_stairs_blocked_left_warm_middle_unknown,node_22,prototype,floor2_left_stairs,0,node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,dashboard inputs match
+11,held-out,right_stairs_blocked_left_warm_middle_unknown,node_23,prototype,floor2_left_stairs,0,node_23 > node_22 > node_21 > floor2_left_stairs > floor1_left_stairs > node_11 > floor1_hall_mid > floor1_exit,dashboard inputs match

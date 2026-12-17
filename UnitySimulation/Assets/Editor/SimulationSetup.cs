@@ -14,6 +14,23 @@ using UnityEngine;
 public static class SimulationSetup
 {
     private const string ScenePath = "Assets/Scenes/GraphTraining.unity";
+    private const string V2Scene = "Assets/Scenes/GraphTrainingV2.unity";
+
+    [MenuItem("GaKuna/Build PPO V2 training player")]
+    public static void BuildV2()
+    {
+        if (!File.Exists("Assets/Resources/TrainingV2.json"))
+            throw new FileNotFoundException("Run generate_v2.py before building.");
+        CreateScene(V2Scene, false);
+        var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+        {
+            scenes = new[] { V2Scene },
+            locationPathName = "Builds/V2/GaKunaV2.exe",
+            target = BuildTarget.StandaloneWindows64
+        });
+        if (report.summary.result != BuildResult.Succeeded)
+            throw new InvalidOperationException(report.summary.result.ToString());
+    }
     private const string VisualScenePath = "Assets/Scenes/VisualTraining.unity";
 
     [MenuItem("GaKuna/Build Windows training player")]
@@ -101,20 +118,23 @@ public static class SimulationSetup
         traveler.name = "Simulation Routing Agent";
         traveler.transform.localScale = Vector3.one * 0.36f;
         var behavior = traveler.AddComponent<BehaviorParameters>();
-        behavior.BehaviorName = RoutingAgent.BehaviorName;
+        bool enhanced = scenePath == V2Scene;
+        behavior.BehaviorName = enhanced ? "GaKunaRoutingV2" : RoutingAgent.BehaviorName;
         behavior.BrainParameters.VectorObservationSize = graph.Ids.Length + graph.Sensors.Length * 4 + graph.Edges.Length * 3;
         behavior.BrainParameters.ActionSpec = ActionSpec.MakeDiscrete(graph.Ids.Length + 1);
         var agent = traveler.AddComponent<RoutingAgent>();
+        agent.Enhanced = enhanced;
+        if (enhanced) behavior.BrainParameters.VectorObservationSize += 2 * graph.Ids.Length;
         if (visual)
             traveler.AddComponent<VisualTrainingView>();
         var decisions = traveler.AddComponent<DecisionRequester>();
-        decisions.DecisionPeriod = 5;
+        decisions.DecisionPeriod = enhanced ? 1 : 5;
         decisions.TakeActionsBetweenDecisions = false;
         agent.MaxStep = (graph.Ids.Length + 1) * decisions.DecisionPeriod;
         Directory.CreateDirectory("Assets/Scenes");
         if (!EditorSceneManager.SaveScene(scene, scenePath))
             throw new IOException($"Could not save {scenePath}");
-        if (!visual)
+        if (!visual && !enhanced)
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(scenePath, true) };
         AssetDatabase.SaveAssets();
         Debug.Log($"GaKuna simulation training scene saved: {scenePath}");

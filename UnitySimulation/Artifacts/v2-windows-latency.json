@@ -1,0 +1,17 @@
+{
+  "platform": "Windows-10-10.0.26300-SP0",
+  "machine": "AMD64",
+  "python": "3.10.12",
+  "warmup": 10,
+  "starts": 200,
+  "v1": {
+    "sha256": "b939d0df8362ef3e7552492b0674b8bbef5f713733a5348a6797a4e94c43ee2e",
+    "median_rollout_ms": 2.84565,
+    "p95_rollout_ms": 5.2204
+  },
+  "v2": {
+    "sha256": "95c7af98805e08622901bfb1c783592e3742800a0708d60d735e91128e5ccb91",
+    "median_rollout_ms": 3.5217,
+    "p95_rollout_ms": 6.3791
+  }
+}

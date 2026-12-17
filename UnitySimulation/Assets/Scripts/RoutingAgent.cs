@@ -12,6 +12,8 @@ namespace GaKuna.Simulation
     public sealed class RoutingAgent : Agent
     {
         public const string BehaviorName = "GaKunaGraphRouting";
+        public bool Enhanced;
+        private JObject secondFrame;
         private BuildingGraph graph;
         private JArray cases;
         private JArray demoCases;
@@ -49,7 +51,7 @@ namespace GaKuna.Simulation
         public override void Initialize()
         {
             graph = new BuildingGraph(JObject.Parse(Resources.Load<TextAsset>("BuildingGraph").text));
-            cases = (JArray)JObject.Parse(Resources.Load<TextAsset>("TrainingEpisodes").text)["cases"];
+            cases = (JArray)JObject.Parse(Resources.Load<TextAsset>(Enhanced ? "TrainingV2" : "TrainingEpisodes").text)["cases"];
             demoCases = JArray.Parse(Resources.Load<TextAsset>("DemoEpisodes").text);
         }
 
@@ -83,6 +85,7 @@ namespace GaKuna.Simulation
             var episode = DemoActive ? demoCases[Scenario] : cases[Scenario];
             ScenarioName = (string)episode["name"] ?? $"Training scenario {Scenario + 1:D3}";
             snapshot = (JObject)episode["snapshot"];
+            secondFrame = (JObject)episode["second"];
             truthHeat = (JObject)episode["truth_heat"];
             blocked = new HashSet<string>(episode["truth_blocked_edges"].Values<string>());
             fireNodes = new HashSet<string>(episode["truth_fire_nodes"].Values<string>());
@@ -118,6 +121,12 @@ namespace GaKuna.Simulation
                 sensor.AddObservation(state == "blocked");
                 sensor.AddObservation(state != "clear" && state != "blocked");
             }
+            if (Enhanced)
+            {
+                for (int i = 0; i < graph.Ids.Length; i++) sensor.AddObservation(visited.Contains(i));
+                for (int i = 0; i < graph.Ids.Length; i++)
+                    sensor.AddObservation(trail.Count > 1 && trail[trail.Count - 2] == i);
+            }
         }
 
         private void ObserveReading(VectorSensor sensor, int node, string source, double offset, double scale)
@@ -132,7 +141,7 @@ namespace GaKuna.Simulation
             for (int candidate = 0; candidate < graph.Ids.Length; candidate++)
             {
                 bool available = graph.Adjacent[current].Any(edge => edge.Other(current) == candidate && CanChoose(edge));
-                mask.SetActionEnabled(0, candidate, available);
+                mask.SetActionEnabled(0, candidate, available && (!Enhanced || !visited.Contains(candidate)));
             }
         }
 
@@ -159,8 +168,14 @@ namespace GaKuna.Simulation
                 return;
             }
             AddReward(-(float)(edge.Length * (0.01 + 0.03 * ((double?)truthHeat[edge.Id] ?? 0))));
+            if (Enhanced && (string)snapshot["segments"][edge.Id] != "clear") AddReward(-0.05f);
             current = next;
             trail.Add(current);
+            if (Enhanced && Decisions == 2 && secondFrame != null)
+            {
+                snapshot = (JObject)secondFrame["snapshot"];
+                truthHeat = (JObject)secondFrame["truth_heat"];
+            }
             MoveMarker();
             if (current == graph.Exit)
             {

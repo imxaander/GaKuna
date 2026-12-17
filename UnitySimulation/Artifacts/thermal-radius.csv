@@ -1,0 +1,83 @@
+case,radius,landing_score,partial,contributors,reference_exits,node22
+-1,6,,False,,5,LEFT
+-1,7,0.0,False,node_11 node_12,5,DOWN
+0,6,,False,,0,STOP
+0,7,0.0,True,node_11 node_12,0,STOP
+1,6,,False,,0,STOP
+1,7,0.0,True,node_11 node_12,0,STOP
+2,6,,False,,3,STOP
+2,7,0.0,False,node_11 node_12,3,STOP
+3,6,,False,,5,RIGHT
+3,7,0.0,False,node_11 node_12,5,RIGHT
+4,6,,False,,0,STOP
+4,7,0.363,False,node_11 node_12,0,STOP
+5,6,,False,,0,STOP
+5,7,0.0,True,node_11 node_12,0,STOP
+6,6,,False,,0,STOP
+6,7,0.263,False,node_11 node_12,0,STOP
+7,6,,False,,2,STOP
+7,7,0.0,False,node_11 node_12,2,STOP
+8,6,,False,,1,STOP
+8,7,0.38900000000000007,False,node_11 node_12,1,STOP
+9,6,,False,,5,LEFT
+9,7,0.32799999999999996,False,node_11 node_12,5,DOWN
+10,6,,False,,0,STOP
+10,7,0.0,True,node_11 node_12,0,STOP
+11,6,,False,,0,STOP
+11,7,0.0,True,node_11 node_12,0,STOP
+12,6,,False,,0,STOP
+12,7,0.0,True,node_11 node_12,0,STOP
+13,6,,False,,0,STOP
+13,7,0.35,True,node_11 node_12,0,STOP
+14,6,,False,,0,STOP
+14,7,0.0,True,node_11 node_12,0,STOP
+15,6,,False,,1,STOP
+15,7,0.0,False,node_11 node_12,4,DOWN
+16,6,,False,,0,STOP
+16,7,0.365,True,node_11 node_12,0,STOP
+17,6,,False,,2,STOP
+17,7,0.0,False,node_11 node_12,2,STOP
+18,6,,False,,2,STOP
+18,7,0.0,False,node_11 node_12,5,DOWN
+19,6,,False,,0,STOP
+19,7,0.0,True,node_11 node_12,0,STOP
+20,6,,False,,2,STOP
+20,7,0.0,False,node_11 node_12,5,DOWN
+21,6,,False,,1,STOP
+21,7,0.21300000000000002,False,node_11 node_12,1,STOP
+22,6,,False,,0,STOP
+22,7,0.0,False,node_11 node_12,0,STOP
+23,6,,False,,0,STOP
+23,7,0.0,False,node_11 node_12,0,STOP
+24,6,,False,,0,STOP
+24,7,0.35,True,node_11 node_12,0,STOP
+25,6,,False,,0,STOP
+25,7,0.28200000000000003,False,node_11 node_12,0,STOP
+26,6,,False,,0,STOP
+26,7,0.0,True,node_11 node_12,0,STOP
+27,6,,False,,0,STOP
+27,7,0.3,True,node_11 node_12,0,STOP
+28,6,,False,,4,RIGHT
+28,7,0.0,False,node_11 node_12,4,RIGHT
+29,6,,False,,0,STOP
+29,7,0.282,True,node_11 node_12,0,STOP
+30,6,,False,,0,STOP
+30,7,0.0,False,node_11 node_12,0,STOP
+31,6,,False,,0,STOP
+31,7,0.319,False,node_11 node_12,0,STOP
+32,6,,False,,0,STOP
+32,7,0.0,False,node_11 node_12,0,STOP
+33,6,,False,,1,STOP
+33,7,0.0,False,node_11 node_12,4,DOWN
+34,6,,False,,0,STOP
+34,7,0.0,True,node_11 node_12,0,STOP
+35,6,,False,,1,STOP
+35,7,0.0,False,node_11 node_12,1,STOP
+36,6,,False,,0,STOP
+36,7,0.0,True,node_11 node_12,0,STOP
+37,6,,False,,0,STOP
+37,7,0.436,True,node_11 node_12,0,STOP
+38,6,,False,,0,STOP
+38,7,0.71,False,node_11 node_12,0,STOP
+39,6,,False,,0,STOP
+39,7,0.0,True,node_11 node_12,0,STOP

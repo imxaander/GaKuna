@@ -53,11 +53,11 @@ def demo_cases():
         }
 
 
-def training_cases():
-    rng = random.Random(SEED)
+def training_cases(seed=SEED, count=240):
+    rng = random.Random(seed)
     edges = sorted(EDGE_IDS)
     sensors = sorted(SENSOR_IDS)
-    for index in range(240):
+    for index in range(count):
         timestamp = 1_710_000_000 + index * 10
         hot = set(rng.sample(sensors, rng.randrange(3)))
         truth = set(rng.sample(edges, rng.randrange(3)))

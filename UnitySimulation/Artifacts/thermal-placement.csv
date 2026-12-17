@@ -1,0 +1,33 @@
+thermal_count,equipped,inventory_compatible,air_only,provisional_starts,strict_supported_starts,withheld
+0,,False,5,5,0,5
+1,node_11,False,4,5,0,5
+1,node_12,False,4,5,0,5
+1,node_21,False,4,5,0,5
+1,node_22,False,4,5,0,5
+1,node_23,True,4,5,0,5
+2,node_11 node_12,False,3,3,2,3
+2,node_11 node_21,False,3,5,0,5
+2,node_11 node_22,False,3,5,0,5
+2,node_11 node_23,False,3,5,0,5
+2,node_12 node_21,False,3,5,0,5
+2,node_12 node_22,False,3,5,0,5
+2,node_12 node_23,False,3,5,0,5
+2,node_21 node_22,False,3,5,0,5
+2,node_21 node_23,False,3,5,0,5
+2,node_22 node_23,False,3,5,0,5
+3,node_11 node_12 node_21,False,2,3,2,3
+3,node_11 node_12 node_22,False,2,3,2,3
+3,node_11 node_12 node_23,False,2,3,2,3
+3,node_11 node_21 node_22,False,2,5,0,5
+3,node_11 node_21 node_23,False,2,5,0,5
+3,node_11 node_22 node_23,False,2,5,0,5
+3,node_12 node_21 node_22,False,2,5,0,5
+3,node_12 node_21 node_23,False,2,5,0,5
+3,node_12 node_22 node_23,False,2,5,0,5
+3,node_21 node_22 node_23,False,2,5,0,5
+4,node_11 node_12 node_21 node_22,False,1,2,3,2
+4,node_11 node_12 node_21 node_23,False,1,3,2,3
+4,node_11 node_12 node_22 node_23,False,1,2,3,2
+4,node_11 node_21 node_22 node_23,False,1,5,0,5
+4,node_12 node_21 node_22 node_23,False,1,5,0,5
+5,node_11 node_12 node_21 node_22 node_23,False,0,0,5,0
