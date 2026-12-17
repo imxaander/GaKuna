@@ -16,10 +16,8 @@ paused it sends an empty keepalive instead of a JPEG. Node connections,
 temperature and humidity telemetry remain available. Board power indicators
 can remain lit. This software switch cannot remove power or reach offline boards.
 
-On resumes the configured cameras and monitoring with fresh frames. If
-hardware control was enabled before pausing, compatible nodes rejoin Auto
-after a fresh handshake. A server restart always resets hardware control
-to off. The main switch must be on before enabling hardware control.
+On resumes cameras and monitoring only. A main switch change or server restart
+resets hardware control to off. Check all devices before explicitly enabling control.
 
 Update both the ESP32 node and ESP32-CAM sketches alongside the V3 server.
 Older firmware cannot honor the main switch. Check each node's off
@@ -34,7 +32,7 @@ acknowledgment, physical LEDs and speaker during supervised bench testing.
    a supervised bench test. This switch covers all five mapped nodes. The
    server starts with it off and does not persist it. Closing the browser
    does not switch it off.
-3. Each ready node enters Auto after a fresh disarmed report and an arm
+3. Each node ready at the time of enabling enters Auto after a fresh disarmed report and an arm
    acknowledgment. Unknown routes, missing mappings and reported local
    blockages request STOP. Without calibrated coverage expect STOP.
 4. Select Left, Right, Stop or Off to override that node. A manual choice
@@ -46,8 +44,9 @@ acknowledgment, physical LEDs and speaker during supervised bench testing.
 The board reports sign and audio sequence numbers. Acknowledgment means the
 firmware handled the request. It cannot confirm LED output or audible sound.
 Loss of heartbeats for five seconds requests STOP. Disconnects clear manual
-overrides. A reconnect while the switch is on starts a new handshake.
-Simulation and replay never supply device commands or pause live automation.
+overrides. After reconnect or timeout, check the node and cycle the hardware
+switch off and on. This affects the whole fleet. Simulation and replay cannot
+send commands. Do not run simulation in another tab during physical testing.
 
 ## Add reference pictures
 

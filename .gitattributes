@@ -1,2 +1,3 @@
 *.onnx binary
 UnitySimulation/Artifacts/*-test.json -text
+*.pdf binary
