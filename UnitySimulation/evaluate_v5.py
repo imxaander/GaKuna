@@ -4,8 +4,9 @@ import json
 import sys
 from collections import Counter, defaultdict
 from evaluate_v4 import digest, folder, policy, review, propose
-from generate_v5 import (TEST, BANK, graph, predict, observations, mask, optimize,
-                         features, infer_plan, PLANS)
+from generate_v5 import TEST, BANK, graph, optimize, features, PLANS
+from sign_policy import infer_plan
+from sign_v5 import predict, observations, mask
 
 FROZEN = '67509f438ea05171fe178cfa70b7fd8b52692ea325b40754d7186435844dcb8a'
 
