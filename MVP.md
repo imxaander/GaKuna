@@ -21,10 +21,27 @@ The package contains no real database, field records or firmware. A fresh extrac
 
 1. Confirm the hardware switch starts off. Review Settings for five fresh nodes, five current air readings and a current Node 23 thermal report. Investigate missing inputs before starting the experiment. The other four nodes use ambient readings only.
 2. With hardware off, open the Simulation tab. Use the inventory defaults and set all 14 links clear for the baseline. Compare five starts and export JSON. Expect provisional ambient routes only. The strict reference withholds all directions with the installed profile. The V3 pilot repeated one fixed plan on its 40-case evaluation. Never present a substituted plan as a successful PPO prediction.
-3. Leave simulation and replay before supervised testing. Use one controlling browser tab. Enable hardware only with observers at the signs. Firmware must report protocol 3, disarmed STOP and fresh telemetry. Confirm each armed count and each reported sign. Without verified passage information Auto requests STOP. Simulation outputs, synthetic markers and provisional ambient routes cannot authorize physical arrows.
+3. Leave simulation and replay before supervised testing. Use one controlling browser tab. Enable hardware only with observers at the signs. Check protocol 3 and fresh telemetry. Firmware 1.5.0-test starts disarmed with LEDs and audio OFF. Legacy boards report disarmed STOP. Enabling hardware requests armed STOP before directions. Confirm each armed count and each reported sign. Without verified passage information Auto requests STOP. Simulation outputs, synthetic markers and provisional ambient routes cannot authorize physical arrows.
 4. For each node, check a manual command against the physical sign and audible prompt. Record the request, firmware report, observed response and any difference. Return to Auto and confirm the expected STOP. Do not interpret the shared red indicator as a verified stair cue.
 5. In a controlled test, interrupt one connection. Verify the device watchdog response in person, confirm the other four remain connected and confirm the returning node stays disarmed. Check the device before switching hardware off and on. This affects all five nodes. An acknowledgment is not proof of light or sound.
 6. Stop hardware explicitly before leaving. Closing the tab does not stop the server. Verify the physical outputs, switch the main system off and on and check that hardware remains disabled. End recording and download the CSV before stopping the server.
+
+## Supervised passage reports
+
+During a supervised hardware test, open Settings → Hardware control →
+Supervised passage reports at localhost or 127.0.0.1 on the server laptop.
+Choose a single passage, select the observation and confirm the prompt.
+Reports may affect automatic guidance on the next control cycle. A manual
+sign override retains priority. Simulation and replay do not supply reports.
+
+An operator clearance lasts 30 seconds from submission. This trial setting
+has no field calibration. Expired reports leave the passage unknown until
+reviewed or withdrawn. Suspected and blocked reports persist until replaced,
+withdrawn or the session ends. Withdrawing a report restores camera evidence
+where available. A current mapped fire or blockage cancels a conflicting
+clearance. An unmapped hazard suspends clearance across the graph.
+Disabling hardware or the system clears all reports. Closing the tab leaves
+the server running. Live thermal checks and device acknowledgments still apply.
 
 ## Supervised V5 hardware mode
 
@@ -103,7 +120,7 @@ With the dashboard running, system power on and hardware control off, open a sec
 
     .\.venv\Scripts\python.exe RPI_Server/preflight.py
 
-Exit code 0 means all five nodes reported protocol 3, system on, disarmed STOP, telemetry and air temperature at most five seconds old, and Node 23 had a current routing thermal report. The check reads local APIs only. It cannot confirm physical output, audio, calibration, sustained connectivity or watchdog timing.
+Exit code 0 means all five nodes reported protocol 3, system on, disarmed OFF (legacy STOP), telemetry and air temperature at most five seconds old, and Node 23 had a current routing thermal report. The check reads local APIs only. It cannot confirm physical output, audio, calibration, sustained connectivity or watchdog timing.
 
 ## Unity scenarios
 

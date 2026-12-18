@@ -102,7 +102,7 @@ def run():
         url = urlsplit(route.request.url)
         if url.hostname == "dashboard.test" and url.path in (
                 "/api/hardware-control", "/api/system-power", "/api/prototype/simulated-routes",
-                "/api/prototype/ppo-comparison") and route.request.method == "POST":
+                "/api/hardware-control/passages", "/api/prototype/ppo-comparison") and route.request.method == "POST":
             with client.post(url.path, json=route.request.post_data_json) as response:
                 return route.fulfill(status=response.status_code, json=response.get_json())
         if url.hostname != "dashboard.test" or route.request.method != "GET":
@@ -296,6 +296,10 @@ def run():
         page.locator("#hardware-mode").select_option("v5")
         page.locator("#hardware-switch").click()
         expect(page.locator("#hardware-status")).to_contain_text("Verified PPO V5")
+        page.locator("#passage-panel summary").click()
+        page.locator("#passage-submit").click()
+        expect(page.locator("#passage-list")).to_contain_text("suspected (operator)")
+        page.locator("#passage-panel summary").click()
         expect(page.locator("#hardware-mode")).to_be_disabled()
         expect(page.locator("#simulation-enabled")).to_be_disabled()
         page.locator("#hardware-switch").click()

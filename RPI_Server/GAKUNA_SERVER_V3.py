@@ -236,6 +236,8 @@ hardware_enabled = False
 hardware_mode = "graph"
 hardware_model = None
 hardware_lock = threading.RLock()
+passage_reports = {}
+PASSAGE_TTL = 30
 SOUND_TRACKS      = {
     1: "Go left",
     2: "Go right",
@@ -480,13 +482,15 @@ class NodeState:
         self.control_protocol = None
         self.reported_armed   = None
         self.reported_sign    = None
+        self.standby_capable = False
         self.system_on = None
         self.audio_ready = False
         self.reset_commands()
 
-    def reset_commands(self):
-        self.override = False
-        self.override_command = None
+    def reset_commands(self, *, keep_override=False):
+        if not keep_override:
+            self.override = False
+            self.override_command = None
         self.current_sign = "STOP"
         self.sign_seq = self.sound_seq = 0
         self.sign_ack = self.sound_ack = 0
@@ -536,6 +540,7 @@ class NodeState:
             "control_protocol": self.control_protocol,
             "reported_armed":   self.reported_armed,
             "reported_sign":    self.reported_sign,
+            "standby_capable": self.standby_capable,
             "audio_ready": self.audio_ready,
             "system_on": self.system_on,
             "sign_acknowledged": (self.test_mode == "active" and self.sign_seq > 0 and
@@ -563,7 +568,7 @@ class NodeState:
             self.connected = False
             self.conn = None
             self.test_mode = "disabled"
-            self.reset_commands()
+            self.reset_commands(keep_override=True)
             return False
 
     def send_command(self, command, *, automatic=False):
@@ -603,21 +608,25 @@ class NodeState:
             self.sound_seq = seq
             return True
 
-    def set_test_mode(self, enabled):
+    def set_test_mode(self, enabled, *, keep_override=False, standby=False):
         with self.lock:
             if not enabled:
                 was_enabled = self.test_mode != "disabled"
                 self.test_mode = "disabled"
-                self.reset_commands()
-                if was_enabled and self.conn:
+                self.reset_commands(keep_override=keep_override)
+                request_off = standby and self.standby_capable and self.system_on
+                if (was_enabled or request_off) and self.conn:
                     try:
-                        self.conn.sendall(b"DISARM_TEST\n")
+                        self.conn.sendall(b"STANDBY\n" if request_off else b"DISARM_TEST\n")
+                        if request_off:
+                            self.current_sign = "OFF"
+                            self.decision = "Standby requested"
                     except OSError as error:
                         print(f"[{self.name}] Disarm send error: {error}")
                         self.connected = False
                         self.conn = None
                         return "Disarm could not be sent; device state is unconfirmed"
-                elif was_enabled:
+                elif was_enabled or request_off:
                     return "Device is disconnected; device state is unconfirmed"
                 return None
             if not system_enabled or not hardware_enabled:
@@ -627,7 +636,8 @@ class NodeState:
             if (not self.connected or not self.conn or self.last_seen_epoch is None or
                     not 0 <= time.time() - self.last_seen_epoch <= 5):
                 return "Node must be connected with fresh telemetry"
-            if self.control_protocol != 3 or not self.system_on or self.reported_armed is not False or self.reported_sign != "STOP":
+            disarmed = self.reported_sign == "STOP" or (self.standby_capable and self.reported_sign == "OFF")
+            if self.control_protocol != 3 or not self.system_on or self.reported_armed is not False or not disarmed:
                 return "Updated node firmware must report a disarmed watchdog"
             try:
                 self.conn.sendall(b"ARM_TEST\n")
@@ -636,7 +646,7 @@ class NodeState:
                 self.connected = False
                 self.conn = None
                 return "Could not send arm request"
-            self.reset_commands()
+            self.reset_commands(keep_override=True)
             self.test_pending_since = time.monotonic()
             self.test_mode = "pending"
             return None
@@ -665,11 +675,12 @@ class NodeState:
                 elif self.test_mode == "active" and self.sign_pending_since is None:
                     self.sign_pending_since = time.monotonic()
             self.control_protocol = protocol if valid else None
+            self.standby_capable = valid and data.get("standby_capable") is True
             self.reported_armed = armed if valid else None
             self.reported_sign = sign if valid else None
             if not system_enabled or not self.system_on:
                 self.test_mode = "disabled"
-                self.reset_commands()
+                self.reset_commands(keep_override=system_enabled and hardware_enabled)
                 self.current_sign = "OFF"
                 self.decision = "System off" if not system_enabled else "Waiting for system"
             elif self.test_mode == "pending" and valid and armed and sign == "STOP":
@@ -681,19 +692,19 @@ class NodeState:
         with self.lock:
             if self.test_mode == "disabled":
                 return
-            now = time.time()
-            if (not system_enabled or not hardware_enabled or not self.connected or not self.conn or self.last_seen_epoch is None or
+            stale = (not self.connected or not self.conn or self.last_seen_epoch is None or
+                     not 0 <= time.time() - self.last_seen_epoch <= 5)
+            if (not system_enabled or not hardware_enabled or stale or
                     (self.sign_pending_since is not None and time.monotonic() - self.sign_pending_since > 5) or
-                    not 0 <= now - self.last_seen_epoch <= 5 or
                     (self.test_mode == "pending" and time.monotonic() - self.test_pending_since > 5)):
-                self.set_test_mode(False)
+                self.set_test_mode(False, keep_override=system_enabled and hardware_enabled and stale)
                 return
             try:
                 self.conn.sendall(b"HEARTBEAT\n")
             except OSError as error:
                 print(f"[{self.name}] Heartbeat send error: {error}")
                 self.test_mode = "disabled"
-                self.reset_commands()
+                self.reset_commands(keep_override=True)
                 self.connected = False
                 self.conn = None
 
@@ -791,7 +802,9 @@ def control_cycle(*, arm=False):
                         node.set_test_mode(True)
                 else:
                     node.test_heartbeat()
-                    if node.ready() and not node.override:
+                    if node.ready() and node.override and not node.sign_seq:
+                        node.send_command(node.override_command)
+                    elif node.ready() and not node.override:
                         current = estimate if estimate and time.perf_counter() < expires else None
                         if use_v5:
                             sign, node.decision, node.destination = verified_output(node, current, event, by_id)
@@ -1434,7 +1447,7 @@ def handle_esp32_connection(conn, addr):
                     if not registered:
                         with node.lock:
                             node.test_mode = "disabled"
-                            node.reset_commands()
+                            node.reset_commands(keep_override=True)
                             node.control_protocol = None
                             node.reported_armed = None
                             node.reported_sign = None
@@ -1528,7 +1541,7 @@ def handle_esp32_connection(conn, addr):
                         if not registered:
                             with node.lock:
                                 node.test_mode = "disabled"
-                                node.reset_commands()
+                                node.reset_commands(keep_override=True)
                                 node.control_protocol = None
                                 node.reported_armed = None
                                 node.reported_sign = None
@@ -1569,7 +1582,7 @@ def handle_esp32_connection(conn, addr):
                     node.connected = False
                     node.conn      = None
                     node.test_mode = "disabled"
-                    node.reset_commands()
+                    node.reset_commands(keep_override=True)
                     node.reported_armed = None
                     node.reported_sign = None
             socketio.emit('node_update', node.to_dict())
@@ -1611,6 +1624,7 @@ def index():
         floor_map_nodes=FLOOR_MAP_NODES,
         alert_thresholds=ALERT_THRESHOLDS,
         building_graph=BUILDING_GRAPH,
+        passage_ttl=PASSAGE_TTL,
         thermal_installed=THERMAL_INSTALLED,
     )
 
@@ -1765,6 +1779,60 @@ def live_marker_observations():
     return observations
 
 
+def passage_status(mapped, now):
+    """Caller holds hardware_lock. Preserve evidence separately from routing states."""
+    fire = {m["segment"] for m in mapped["markers"] if m["class"] == "FIRE"}
+    unmapped = any(m["class"] in ("BLOCKAGE", "FIRE") for m in mapped["unmapped"])
+    statuses = {}
+    for edge in sorted(EDGE_IDS):
+        camera = mapped["segments"].get(edge, "unknown")
+        report, deadline = passage_reports.get(edge, (None, 0))
+        if report == "clear" and (camera == "blocked" or edge in fire or unmapped):
+            passage_reports.pop(edge)
+            report = None
+        remaining = max(0, deadline - now) if report else 0
+        if camera == "blocked" or report == "blocked":
+            state = "blocked"
+        elif edge in fire or unmapped or report == "suspected":
+            state = "suspected"
+        elif remaining:
+            state = report
+        elif report:
+            state = "expired"
+        else:
+            state = camera
+        statuses[edge] = dict(state=state, operator=report, seconds=remaining)
+    return statuses
+
+
+@app.route("/api/hardware-control/passages", methods=["GET", "POST"])
+def supervised_passages():
+    with hardware_lock:
+        if not system_enabled or not hardware_enabled:
+            return jsonify(error="Enable supervised hardware control first"), 409
+        if request.method == "POST":
+            if (request.remote_addr not in ("127.0.0.1", "::1")
+                    or request.host.split(":")[0] not in ("localhost", "127.0.0.1")
+                    or request.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"
+                    or request.headers.get("Origin", request.host_url.rstrip("/")) != request.host_url.rstrip("/")):
+                return jsonify(error="Use localhost on the server laptop"), 403
+            data = request.get_json(silent=True)
+            if (not isinstance(data, dict) or set(data) != {"edge", "state"}
+                    or not isinstance(data["edge"], str) or data["edge"] not in EDGE_IDS
+                    or data["state"] not in ("clear", "suspected", "blocked", "unknown")):
+                return jsonify(error="Select one passage and a valid observation"), 400
+            edge, state = data["edge"], data["state"]
+            if state == "unknown":
+                passage_reports.pop(edge, None)
+            else:
+                # Only clearance expires automatically. Hazards require explicit review.
+                passage_reports[edge] = (state, time.monotonic() + PASSAGE_TTL if state == "clear" else 0)
+        mapped = map_camera_observations(live_marker_observations(), EDGE_IDS, time.time(), MAX_AGE_SECONDS)
+        response = jsonify(passage_status(mapped, time.monotonic()))
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+
 def live_route_estimate():
     now = time.time()
     readings = {}
@@ -1782,8 +1850,13 @@ def live_route_estimate():
         readings[node.id] = data
     observations = live_marker_observations()
     mapped = map_camera_observations(observations, EDGE_IDS, now, MAX_AGE_SECONDS)
+    with hardware_lock:
+        passages = passage_status(mapped, time.monotonic())
+    segments = {k: p["state"] if p["state"] in ("clear", "blocked") else "unknown"
+                for k, p in passages.items()}
     result = calculate_routes({"timestamp": now, "source": "live", "nodes": readings,
-                               "segments": mapped["segments"]})
+                               "segments": segments})
+    result["passages"] = passages
     result["live_markers"] = mapped
     for node_id, reading in result["nodes"].items():
         reading["thermal_installed"] = THERMAL_INSTALLED[node_id]
@@ -1793,6 +1866,7 @@ def live_route_estimate():
         for reading in node.values()
         if 0 <= now - reading["timestamp"] <= MAX_AGE_SECONDS
     ]
+    remaining.extend(p["seconds"] for p in passages.values() if p["seconds"] > 0)
     for observation in observations:
         observed = observation["timestamp"]
         if observed is not None and 0 <= now - observed <= MAX_AGE_SECONDS:
@@ -1982,6 +2056,7 @@ def system_power():
         if data["enabled"] == system_enabled:
             return jsonify(enabled=system_enabled)
         system_enabled = system_setting(data["enabled"])
+        passage_reports.clear()
         hardware_enabled = False
         hardware_mode, hardware_model = "graph", None
         socketio.emit("hardware_control", {"enabled": False, "mode": "graph", "unconfirmed": []})
@@ -2203,12 +2278,14 @@ def hardware_control():
         else:
             hardware_mode, hardware_model = "graph", None
         hardware_enabled = data["enabled"]
+        if not hardware_enabled or newly_enabled:
+            passage_reports.clear()
         failed = []
         if hardware_enabled:
             control_cycle(arm=newly_enabled)
         else:
             for node in node_snapshot():
-                if node.set_test_mode(False):
+                if node.set_test_mode(False, standby=True):
                     failed.append(node.id)
                 socketio.emit("node_update", node.to_dict())
         status = {"enabled": hardware_enabled, "mode": hardware_mode, "unconfirmed": failed}
@@ -2280,6 +2357,18 @@ def on_connect():
         emit('camera_update', cam.to_dict())
     with device_cache_lock:
         emit('devices_update', device_cache)
+
+@socketio.on('resume_override')
+def on_resume_override(data):
+    node_id = data.get("node_id") if isinstance(data, dict) else None
+    node = get_node(node_id) if isinstance(node_id, str) else None
+    if not node:
+        return {"results": {}}
+    with hardware_lock, node.lock:
+        sent = (node.override and node.override_command == data.get("command")
+                and node.set_test_mode(True) is None)
+    socketio.emit("node_update", node.to_dict())
+    return {"results": {node.id: sent}}
 
 @socketio.on('send_command')
 def on_send_command(data):
@@ -3249,6 +3338,7 @@ HTML_TEMPLATE = """
           <div class="node-controls" role="group" aria-label="Other signage controls">
             <button type="button" class="btn btn-off btn-sm" data-selected-test-command disabled onclick="sendCommand(selectedNodeId, 'OFF')">Off</button>
             <button type="button" class="btn btn-clear btn-sm" id="selected-auto" data-selected-test-command disabled onclick="clearOverride(selectedNodeId)">Auto</button>
+            <button type="button" class="btn btn-clear btn-sm" id="resume-override" hidden onclick="resumeOverride(selectedNodeId)">Resume override</button>
           </div>
           <h4 class="selected-control-heading">Play audio on node</h4>
           {% for group, tracks in [('Hallway directions', [1, 2, 6]), ('Stair directions', [4, 5]), ('Stop instruction', [3])] %}
@@ -3410,7 +3500,27 @@ HTML_TEMPLATE = """
         Enable physical signage and audio</label>
       <p id="hardware-status" role="status"></p>
       <p id="fleet-check"></p>
-      <p>Supervised tests only. Turning off requests STOP and may play the stop message. After a timeout or reconnect, check the node and switch hardware off and on to include it again.</p>
+      <details id="passage-panel">
+        <summary>Supervised passage reports</summary>
+        <p>Use localhost on the server laptop during hardware tests. Check the entire passage before confirming. Clear expires after {{ passage_ttl }} seconds. Suspected and blocked reports remain until reviewed or hardware is disabled. Thermal checks still apply.</p>
+        <label for="passage-edge">Passage</label>
+        <select id="passage-edge">
+          {% for edge in building_graph.edges %}
+          <option value="{{ edge | sort | join('|') }}">{{ edge | join(' ↔ ') | replace('_', ' ') }}</option>
+          {% endfor %}
+        </select>
+        <label for="passage-state">Operator observation</label>
+        <select id="passage-state">
+          <option value="suspected">Suspected obstruction</option>
+          <option value="blocked">Blocked</option>
+          <option value="clear">Visually confirmed clear</option>
+          <option value="unknown">Withdraw report</option>
+        </select>
+        <button type="button" class="model-tool-btn" id="passage-submit" disabled>Record observation</button>
+        <p id="passage-feedback" role="status"></p>
+        <ul id="passage-list"></ul>
+      </details>
+      <p>Supervised activation only. Switching hardware off requests dark, silent standby on compatible boards. Legacy boards request STOP. Loss of communication during guidance holds STOP. Check the board before rearming.</p>
     </section>
     <section class="discovery-section" aria-label="Device discovery">
     <div class="devices-header">
@@ -5207,6 +5317,13 @@ HTML_TEMPLATE = """
       : !hardwareEnabled ? 'Enable hardware control in Settings for a supervised test.'
       : 'Choose a sign to override Auto. Audio plays once. Acknowledgment confirms software state only.';
     setCommandAvailability(document.getElementById('selected-node-controls'), node);
+    const resume = document.getElementById('resume-override');
+    resume.hidden = !(node?.override && node.test_mode === 'disabled');
+    resume.style.display = resume.hidden ? 'none' : '';
+    resume.textContent = 'Resume ' + (node?.override_command || 'override');
+    resume.disabled = !systemEnabled || !hardwareEnabled || !socket.connected ||
+      prototypeSimulation.enabled() || !node || nodeFreshness(node) !== 'online' ||
+      !node.system_on || node.reported_armed !== false || node.reported_sign !== 'STOP';
   }
 
   function cameraSource(id, tools) {
@@ -5701,6 +5818,7 @@ HTML_TEMPLATE = """
     if (!systemEnabled) return node.system_on === false ? 'Off acknowledged' : 'Off requested · Awaiting node';
     if (!hardwareEnabled) return 'Physical control disabled';
     if (node.control_protocol !== 3) return 'Requires ESP32 protocol 3';
+    if (node.test_mode === 'disabled' && node.override) return 'Disarmed - Check the node before resuming ' + node.override_command;
     if (node.test_mode === 'disabled') return 'Disarmed · switch hardware off and on after checking the node';
     if (node.test_mode !== 'active') return 'Waiting for device readiness';
     const destination = node.destination ? ' to ' + destinationLabel(node.destination) : '';
@@ -5772,6 +5890,52 @@ HTML_TEMPLATE = """
     }
   }
 
+  const passagePanel = document.getElementById('passage-panel');
+  const passageButton = document.getElementById('passage-submit');
+  const passageList = document.getElementById('passage-list');
+  const passageFeedback = document.getElementById('passage-feedback');
+  let passageBusy = false;
+  function reportsEnabled() {
+    return systemEnabled && hardwareEnabled && socket.connected && !switchingHardware && !prototypeSimulation.enabled();
+  }
+  async function refreshPassages(write = false) {
+    if (!reportsEnabled() || !passagePanel.open || passageBusy) return;
+    const select = document.getElementById('passage-edge');
+    const edge = select.value;
+    const state = document.getElementById('passage-state').value;
+    if (write && !confirm(select.selectedOptions[0].textContent + ' — ' +
+        (state === 'clear' ? 'I checked the entire passage and confirm it is clear.' :
+         state === 'unknown' ? 'Withdraw this report and return to sensor evidence?' : state + '?'))) return;
+    passageBusy = true;
+    passageButton.disabled = true;
+    try {
+      const response = await fetch('/api/hardware-control/passages', write ? {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({edge,state})
+      } : {cache:'no-store'});
+      const data = await response.json();
+      if (!response.ok) throw Error(data.error);
+      if (!reportsEnabled()) return;
+      if (write) passageFeedback.textContent = state === 'clear' && data[edge].state !== 'clear'
+        ? 'Clearance rejected due to conflicting evidence.' : 'Updated ' + select.querySelector('option[value="' + edge + '"]').textContent;
+      passageList.replaceChildren(...Array.from(select.options, option => {
+        const row = document.createElement('li');
+        const p = data[option.value];
+        row.textContent = option.textContent + ' · ' + p.state +
+          (p.operator ? ' (operator' + (p.seconds ? ', ' + Math.ceil(p.seconds) + ' s' : '') + ')' : '');
+        return row;
+      }));
+    } catch (error) {
+      passageList.replaceChildren();
+      passageFeedback.textContent = error.message;
+    } finally {
+      passageBusy = false;
+      passageButton.disabled = !reportsEnabled();
+    }
+  }
+  passageButton.addEventListener('click', () => refreshPassages(true));
+  passagePanel.addEventListener('toggle', () => refreshPassages());
+  setInterval(() => refreshPassages(), 1000);
+
   function renderHardwareSwitch() {
     const toggle = document.getElementById('hardware-switch');
     const mode = document.getElementById('hardware-mode');
@@ -5781,6 +5945,11 @@ HTML_TEMPLATE = """
     toggle.disabled = switchingHardware || ((!systemEnabled || !socket.connected || simulation) && !hardwareEnabled);
     mode.disabled = hardwareEnabled || toggle.disabled;
     prototypeSimulation.setHardwareLock(hardwareEnabled || switchingHardware);
+    passageButton.disabled = passageBusy || !reportsEnabled();
+    if (!reportsEnabled()) {
+      passageList.replaceChildren();
+      passageFeedback.textContent = '';
+    }
     document.getElementById('hardware-status').textContent = !systemEnabled
       ? 'System off · Hardware must be enabled separately'
       : !socket.connected
@@ -5844,6 +6013,13 @@ HTML_TEMPLATE = """
     if (nodeId !== 'all' && !canControl(overviewNodes[nodeId])) return;
     socket.timeout(5000).emit(event, {node_id: nodeId, ...payload},
       (error, result) => reportCommandResult(description, error ? null : result));
+  }
+  function resumeOverride(nodeId) {
+    const command = overviewNodes[nodeId]?.override_command;
+    if (!command || !socket.connected || prototypeSimulation.enabled() ||
+        !window.confirm('Re-arm ' + nodeId + ' and resume ' + command + '?')) return;
+    socket.timeout(5000).emit('resume_override', {node_id: nodeId, command},
+      (error, result) => reportCommandResult('Re-arm ' + nodeId, error ? null : result));
   }
   function sendCommand(nodeId, command) {
     sendControl('send_command', nodeId, {command}, 'Override ' + nodeId + ' ' + command);

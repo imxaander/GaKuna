@@ -19,6 +19,14 @@ class PreflightTests(unittest.TestCase):
     def test_installed_profile(self):
         self.assertEqual(preflight.check(self.data.get), [])
 
+    def test_standby_check(self):
+        self.rows[0]["reported_sign"] = "OFF"
+        self.assertTrue(preflight.check(self.data.get))
+        self.rows[0]["standby_capable"] = True
+        self.assertEqual(preflight.check(self.data.get), [])
+        self.rows[0]["reported_sign"] = "STOP"
+        self.assertTrue(preflight.check(self.data.get))
+
     def test_faults(self):
         self.rows[-1]["route_thermal_age_seconds"] = 6
         self.rows[0]["temperature_age_seconds"] = None

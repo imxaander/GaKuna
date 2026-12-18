@@ -64,6 +64,58 @@ class VerifiedControlTests(unittest.TestCase):
         self.ack()
         server.control_cycle()
 
+    def test_standby_requires_capability_and_faults_keep_stop(self):
+        board = self.boards['node_11']
+        report = dict(control_protocol=3, system_on=True, control_armed=False,
+                      control_sign='OFF', audio_ready=True, sign_ack=0, sound_ack=0)
+        board.update_control_report(report)
+        with patch.object(server, 'hardware_enabled', True):
+            self.assertIsNotNone(board.set_test_mode(True))
+        board.conn.sendall.assert_not_called()
+        report['standby_capable'] = True
+        board.update_control_report(report)
+        self.assertEqual(self.switch(mode='graph').status_code, 200)
+        board.conn.sendall.assert_called_with(b'ARM_TEST\n')
+        self.assertEqual(board.test_mode, 'pending')
+        board.update_control_report(dict(report, control_armed=True, control_sign='STOP'))
+        self.assertEqual(board.test_mode, 'active')
+        self.assertTrue(board.send_command('LEFT'))
+        board.last_seen_epoch = time.time() - 6
+        board.test_heartbeat()
+        board.conn.sendall.assert_called_with(b'DISARM_TEST\n')
+        self.assertEqual(board.test_mode, 'disabled')
+        board.last_seen_epoch = time.time()
+        board.update_control_report(dict(report, control_sign='STOP'))
+        self.assertEqual(self.switch(enabled=False).status_code, 200)
+        board.conn.sendall.assert_called_with(b'STANDBY\n')
+        self.boards['node_12'].conn.sendall.assert_called_with(b'DISARM_TEST\n')
+
+    def test_operator_passages(self):
+        url = '/api/hardware-control/passages'
+        edge = sorted(server.EDGE_IDS)[0]
+        payload = dict(edge=edge, state='clear')
+        self.assertEqual(self.client.post(url, json=payload).status_code, 409)
+        with patch.object(server, 'passage_reports', {}), patch.object(server, 'live_marker_observations', return_value=[]):
+            self.switch(mode='graph')
+            self.assertEqual(self.client.post(url, json=payload, environ_base={'REMOTE_ADDR':'10.0.0.1'}).status_code, 403)
+            self.assertEqual(self.client.post(url, json=payload, headers={'Origin':'http://other.test'}).status_code, 403)
+            self.assertEqual(self.client.post(url, json=dict(payload, seconds=60)).status_code, 400)
+            self.assertEqual(self.client.post(url, json=payload).get_json()[edge]['state'], 'clear')
+            self.assertEqual(live_estimate()['edges'][edge]['state'], 'clear')
+            server.passage_reports[edge] = ('clear', time.monotonic() - 1)
+            self.assertEqual(live_estimate()['passages'][edge]['state'], 'expired')
+            self.assertEqual(live_estimate()['edges'][edge]['state'], 'unknown')
+            for state in ('suspected', 'blocked', 'unknown'):
+                self.client.post(url, json=dict(payload, state=state))
+                self.assertEqual(live_estimate()['passages'][edge]['state'], state)
+            self.client.post(url, json=payload)
+            conflict = dict(segments={}, markers=[{'class':'FIRE','segment':edge}], unmapped=[])
+            self.assertEqual(server.passage_status(conflict, time.monotonic())[edge]['state'], 'suspected')
+            self.assertNotIn(edge, server.passage_reports)
+            self.client.post(url, json=payload)
+            self.switch(enabled=False)
+            self.assertFalse(server.passage_reports)
+
     def test_mode_guard_and_disarm(self):
         self.assertEqual(self.switch(snapshot=self.snapshot).status_code,400)
         with patch.object(server.verified_control,'load_model',side_effect=RuntimeError), patch.object(server.app.logger,'exception'):

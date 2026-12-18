@@ -760,6 +760,41 @@ class DashboardTests(unittest.TestCase):
             self.assertFalse(server.hardware_enabled)
 
     @patch.object(server, "hardware_enabled", True)
+    def test_override_survives_disconnect_until_supervised_resume(self):
+        node = server.NodeState(dict(id="node_11", name="Test", ip="DHCP", port=5001))
+        node.connected, node.conn, node.last_seen_epoch = True, Mock(), time.time()
+        report = dict(control_protocol=3, system_on=True, control_armed=False, control_sign="STOP",
+                      audio_ready=True, sign_ack=0, sound_ack=0)
+        node.update_control_report(report)
+        self.assertIsNone(node.set_test_mode(True))
+        node.update_control_report(dict(report, control_armed=True))
+        self.assertTrue(node.send_command("LEFT"))
+        self.assertTrue(node.send_sound(1))
+        node.conn.sendall.side_effect = OSError("lost connection")
+        node.test_heartbeat()
+        self.assertFalse(node.connected)
+        self.assertEqual(node.override_command, "LEFT")
+        self.assertEqual((node.sign_seq, node.sound_seq), (0, 0))
+
+        node.connected, node.conn, node.last_seen_epoch = True, Mock(), time.time()
+        node.update_control_report(dict(report, system_on=False))
+        node.update_control_report(report)
+        with patch.object(server, "nodes", {node.id: node}), patch.object(server.socketio, "emit"), \
+                patch.object(server, "live_route_estimate", return_value={"valid_for_seconds": 0}):
+            server.control_cycle()
+            node.conn.sendall.assert_not_called()
+            server.on_resume_override(dict(node_id=node.id, command="LEFT"))
+            node.conn.sendall.assert_called_once_with(b"ARM_TEST\n")
+            node.update_control_report(dict(report, control_armed=True))
+            server.control_cycle()
+            server.control_cycle()
+            self.assertEqual([c.args[0] for c in node.conn.sendall.call_args_list],
+                             [b"ARM_TEST\n", b"HEARTBEAT\n", b"SET:1:LEFT\n", b"HEARTBEAT\n"])
+            self.assertTrue(node.override)
+            node.set_test_mode(False)
+            self.assertFalse(node.override)
+
+    @patch.object(server, "hardware_enabled", True)
     def test_auto_uses_live_graph_and_requires_coverage(self):
         now = time.time()
         fleet = {}
@@ -771,7 +806,7 @@ class DashboardTests(unittest.TestCase):
             fleet[node.id] = node
         states = dict.fromkeys(server.EDGE_IDS, "clear")
         with patch.object(server, "nodes", fleet), \
-                patch.object(server, "map_camera_observations", return_value={"segments": states}):
+                patch.object(server, "map_camera_observations", return_value={"segments": states, "markers": [], "unmapped": []}):
             def outputs():
                 estimate = server.live_route_estimate()
                 return {key: server.automatic_output(node, estimate)[0] for key, node in fleet.items()}

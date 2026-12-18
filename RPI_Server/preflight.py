@@ -45,7 +45,8 @@ def check(read=get):
             "telemetry": fresh(row.get("last_seen_age_seconds")),
             "protocol 3": row.get("control_protocol") == 3,
             "system on": row.get("system_on") is True,
-            "disarmed STOP": row.get("reported_armed") is False and row.get("reported_sign") == "STOP",
+            "disarmed standby": row.get("reported_armed") is False and
+                row.get("reported_sign") == ("OFF" if row.get("standby_capable") is True else "STOP"),
             "air temperature": type(temp) in (float, int) and math.isfinite(temp)
                                and fresh(row.get("temperature_age_seconds")),
             "sensor inventory": row.get("thermal_installed") is (name == "node_23"),
@@ -67,4 +68,4 @@ if __name__ == "__main__":
         sys.exit(f"Preflight unavailable. Check local dashboard on port 8080. {exc}")
     if problems:
         sys.exit("\n".join(problems))
-    print("Five current node reports, disarmed STOP, hardware off. Physical outputs unverified.")
+    print("Five current node reports, disarmed standby (legacy STOP), hardware off. Physical outputs unverified.")

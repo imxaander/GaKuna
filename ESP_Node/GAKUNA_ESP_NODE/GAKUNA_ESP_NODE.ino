@@ -40,7 +40,7 @@ const char* PASSWORD    = GAKUNA_WIFI_PASSWORD;
 const char* PI_IP       = "192.168.7.54";
 const int   PI_PORT     = 5001;   // Must match ESP32_SERVER_PORT in server.py
 const char* NODE_ID     = "node_21"; // Set to this board's ID in the server node registry before flashing
-const char* FIRMWARE_VERSION = "1.4.1-test";
+const char* FIRMWARE_VERSION = "1.5.0-test";
 
 // ─── OBJECTS ──────────────────────────────────
 DHT dht(DHT_PIN, DHT_TYPE);
@@ -108,18 +108,19 @@ void playAudio(String command) {
     else if (command == "OFF")   dfPlayer.stop();
 }
 
-void stopTestLocked() {
+// Only an explicit standby request or power transition clears a fault STOP.
+void disarmLocked(bool standby) {
     if (controlArmed) lastCommand = "";
     controlArmed = false;
     signAck = soundAck = 0;
-    reportedSign = systemOn ? "STOP" : "OFF";
+    reportedSign = (systemOn && !standby) ? "STOP" : "OFF";
     setLEDs(reportedSign);
     playAudio(reportedSign);
 }
 
 void stopTest() {
     xSemaphoreTake(controlMutex, portMAX_DELAY);
-    stopTestLocked();
+    if (controlArmed) disarmLocked(false);
     xSemaphoreGive(controlMutex);
 }
 
@@ -128,7 +129,7 @@ void controlWatchdog(void*) {
         xSemaphoreTake(controlMutex, portMAX_DELAY);
         const unsigned long now = millis();
         if (controlArmed && now - lastHeartbeat >= CONTROL_TIMEOUT_MS) {
-            stopTestLocked();
+            disarmLocked(false);
         } else if (controlArmed) {
             updateArrowBlink(now);
         }
@@ -143,7 +144,7 @@ void handleControlCommand(const String& command) {
         const bool requested = command == "SYSTEM_ON";
         if (requested != systemOn) {
             systemOn = requested;
-            stopTestLocked();
+            disarmLocked(true);
         }
         xSemaphoreGive(controlMutex);
         return;
@@ -152,15 +153,17 @@ void handleControlCommand(const String& command) {
         xSemaphoreGive(controlMutex);
         return;
     }
-    if (controlArmed && millis() - lastHeartbeat >= CONTROL_TIMEOUT_MS) stopTestLocked();
+    if (controlArmed && millis() - lastHeartbeat >= CONTROL_TIMEOUT_MS) disarmLocked(false);
     if (command == "ARM_TEST") {
-        stopTestLocked();
+        disarmLocked(false);
         lastHeartbeat = millis();
         controlArmed = true;
     } else if (command == "HEARTBEAT") {
         if (controlArmed) lastHeartbeat = millis();
     } else if (command == "DISARM_TEST") {
-        stopTestLocked();
+        disarmLocked(false);
+    } else if (command == "STANDBY") {
+        disarmLocked(true);
     } else if (controlArmed && (command.startsWith("SET:") || command.startsWith("PLAY:"))) {
         bool sound = command.startsWith("PLAY:");
         int start = sound ? 5 : 4;
@@ -321,6 +324,7 @@ void loop() {
         doc["firmware_version"] = FIRMWARE_VERSION;
         xSemaphoreTake(controlMutex, portMAX_DELAY);
         doc["control_protocol"] = 3;
+        doc["standby_capable"] = true;
         doc["system_on"] = systemOn;
         doc["sign_ack"] = signAck;
         doc["sound_ack"] = soundAck;

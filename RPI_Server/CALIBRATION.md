@@ -38,14 +38,20 @@ acknowledgment, physical LEDs and speaker during supervised bench testing.
 4. Select Left, Right, Stop or Off to override that node. A manual choice
    takes precedence even when conditions change. Audio buttons play once.
    **Return to Auto** recomputes the live decision immediately.
-5. Disable the switch before leaving the bench. Disarming requests STOP
-   and can play the stop message. Confirm the physical response in person.
+5. Disable hardware control before leaving the bench. Firmware 1.5.0-test
+   requests dark LEDs and silent audio on explicit standby. Legacy boards
+   request STOP and can play the stop message. Confirm both outputs in person.
 
 The board reports sign and audio sequence numbers. Acknowledgment means the
 firmware handled the request. It cannot confirm LED output or audible sound.
-Loss of heartbeats for five seconds requests STOP. Disconnects clear manual
-overrides. After reconnect or timeout, check the node and cycle the hardware
-switch off and on. This affects the whole fleet. Simulation and replay cannot
+During active guidance, disconnect or five seconds without heartbeats
+requests STOP. The server retains the previous manual selection while
+hardware control stays on. The board remains at STOP during the outage.
+After reconnecting, check the node, select it and confirm Resume to re-arm it.
+The server waits for an armed STOP report before sending the saved sign once.
+Audio is never replayed. Switching hardware or the main system off clears
+all overrides. For nodes without a saved sign, cycle hardware off and on
+after checking the fleet. Simulation and replay cannot
 send commands. Do not run simulation in another tab during physical testing.
 
 ## Add reference pictures
