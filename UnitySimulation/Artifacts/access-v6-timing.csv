@@ -1,0 +1,29 @@
+method,closure,response_ms
+GaKuna PPO V5,floor1_exit|floor1_hall_mid,2.6887
+V6 reference,floor1_exit|floor1_hall_mid,3.4613
+GaKuna PPO V5,floor1_hall_mid|floor1_mid_stairs,2.7197
+V6 reference,floor1_hall_mid|floor1_mid_stairs,4.1097
+GaKuna PPO V5,floor1_hall_mid|node_11,2.6882
+V6 reference,floor1_hall_mid|node_11,3.5817
+GaKuna PPO V5,floor1_hall_mid|node_12,2.7117
+V6 reference,floor1_hall_mid|node_12,3.5954
+GaKuna PPO V5,floor1_left_stairs|floor2_left_stairs,2.7787
+V6 reference,floor1_left_stairs|floor2_left_stairs,3.7667
+GaKuna PPO V5,floor1_left_stairs|node_11,2.6869
+V6 reference,floor1_left_stairs|node_11,3.411
+GaKuna PPO V5,floor1_mid_stairs|floor2_mid_stairs,2.7305
+V6 reference,floor1_mid_stairs|floor2_mid_stairs,3.5789
+GaKuna PPO V5,floor1_right_stairs|floor2_right_stairs,2.6673
+V6 reference,floor1_right_stairs|floor2_right_stairs,3.529
+GaKuna PPO V5,floor1_right_stairs|node_12,2.628
+V6 reference,floor1_right_stairs|node_12,3.4607
+GaKuna PPO V5,floor2_left_stairs|node_21,2.5462
+V6 reference,floor2_left_stairs|node_21,3.5656
+GaKuna PPO V5,floor2_mid_stairs|node_22,2.366
+V6 reference,floor2_mid_stairs|node_22,3.3071
+GaKuna PPO V5,floor2_right_stairs|node_23,2.3522
+V6 reference,floor2_right_stairs|node_23,3.3072
+GaKuna PPO V5,node_21|node_22,2.5821
+V6 reference,node_21|node_22,3.3194
+GaKuna PPO V5,node_22|node_23,2.4401
+V6 reference,node_22|node_23,3.4408
