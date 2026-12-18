@@ -1,0 +1,141 @@
+version,closure,node,outcome,reachable,affected,rerouted,unsigned,initial,revised,trajectory,update_ms
+V5,floor1_exit|floor1_hall_mid,node_11,blocked,0,0,0,1,LEFT RIGHT RIGHT LEFT LEFT,STOP STOP STOP STOP STOP,node_11 floor1_hall_mid floor1_exit,2.5958
+V5,floor1_exit|floor1_hall_mid,node_12,blocked,0,0,0,1,LEFT RIGHT RIGHT LEFT LEFT,STOP STOP STOP STOP STOP,node_12 floor1_hall_mid floor1_exit,2.5958
+V5,floor1_exit|floor1_hall_mid,node_21,incomplete,0,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,STOP STOP STOP STOP STOP,node_21 floor2_left_stairs floor1_left_stairs node_11,2.5958
+V5,floor1_exit|floor1_hall_mid,node_22,incomplete,0,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,STOP STOP STOP STOP STOP,node_22 node_23,2.5958
+V5,floor1_exit|floor1_hall_mid,node_23,incomplete,0,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,STOP STOP STOP STOP STOP,node_23 floor2_right_stairs floor1_right_stairs node_12,2.5958
+V6,floor1_exit|floor1_hall_mid,node_11,blocked,0,0,0,1,LEFT RIGHT LEFT LEFT LEFT,STOP STOP STOP STOP STOP,node_11 floor1_hall_mid floor1_exit,4.1309
+V6,floor1_exit|floor1_hall_mid,node_12,blocked,0,0,0,1,LEFT RIGHT LEFT LEFT LEFT,STOP STOP STOP STOP STOP,node_12 floor1_hall_mid floor1_exit,4.1309
+V6,floor1_exit|floor1_hall_mid,node_21,incomplete,0,0,0,0,LEFT RIGHT LEFT LEFT LEFT,STOP STOP STOP STOP STOP,node_21 node_22,4.1309
+V6,floor1_exit|floor1_hall_mid,node_22,incomplete,0,0,0,0,LEFT RIGHT LEFT LEFT LEFT,STOP STOP STOP STOP STOP,node_22 node_23,4.1309
+V6,floor1_exit|floor1_hall_mid,node_23,incomplete,0,0,0,0,LEFT RIGHT LEFT LEFT LEFT,STOP STOP STOP STOP STOP,node_23 floor2_right_stairs floor1_right_stairs node_12,4.1309
+V5,floor1_hall_mid|floor1_mid_stairs,node_11,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_11 floor1_hall_mid floor1_exit,2.5319
+V5,floor1_hall_mid|floor1_mid_stairs,node_12,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_12 floor1_hall_mid floor1_exit,2.5319
+V5,floor1_hall_mid|floor1_mid_stairs,node_21,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_21 floor2_left_stairs floor1_left_stairs node_11 floor1_hall_mid floor1_exit,2.5319
+V5,floor1_hall_mid|floor1_mid_stairs,node_22,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_22 node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,2.5319
+V5,floor1_hall_mid|floor1_mid_stairs,node_23,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,2.5319
+V6,floor1_hall_mid|floor1_mid_stairs,node_11,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_11 floor1_hall_mid floor1_exit,3.9571
+V6,floor1_hall_mid|floor1_mid_stairs,node_12,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_12 floor1_hall_mid floor1_exit,3.9571
+V6,floor1_hall_mid|floor1_mid_stairs,node_21,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_21 node_22 node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,3.9571
+V6,floor1_hall_mid|floor1_mid_stairs,node_22,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_22 node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,3.9571
+V6,floor1_hall_mid|floor1_mid_stairs,node_23,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,3.9571
+V5,floor1_hall_mid|node_11,node_11,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,RIGHT RIGHT LEFT LEFT LEFT,node_11 floor1_hall_mid floor1_exit,2.8755
+V5,floor1_hall_mid|node_11,node_12,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,RIGHT RIGHT LEFT LEFT LEFT,node_12 floor1_hall_mid floor1_exit,2.8755
+V5,floor1_hall_mid|node_11,node_21,cycle,1,1,0,0,LEFT RIGHT RIGHT LEFT LEFT,RIGHT RIGHT LEFT LEFT LEFT,node_21 floor2_left_stairs floor1_left_stairs node_11 floor1_left_stairs,2.8755
+V5,floor1_hall_mid|node_11,node_22,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,RIGHT RIGHT LEFT LEFT LEFT,node_22 node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,2.8755
+V5,floor1_hall_mid|node_11,node_23,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,RIGHT RIGHT LEFT LEFT LEFT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,2.8755
+V6,floor1_hall_mid|node_11,node_11,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,RIGHT RIGHT LEFT DOWN LEFT,node_11 floor1_hall_mid floor1_exit,3.6529
+V6,floor1_hall_mid|node_11,node_12,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,RIGHT RIGHT LEFT DOWN LEFT,node_12 floor1_hall_mid floor1_exit,3.6529
+V6,floor1_hall_mid|node_11,node_21,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,RIGHT RIGHT LEFT DOWN LEFT,node_21 node_22 floor2_mid_stairs floor1_mid_stairs floor1_hall_mid floor1_exit,3.6529
+V6,floor1_hall_mid|node_11,node_22,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,RIGHT RIGHT LEFT DOWN LEFT,node_22 node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,3.6529
+V6,floor1_hall_mid|node_11,node_23,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,RIGHT RIGHT LEFT DOWN LEFT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,3.6529
+V5,floor1_hall_mid|node_12,node_11,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT LEFT RIGHT RIGHT RIGHT,node_11 floor1_hall_mid floor1_exit,2.7011
+V5,floor1_hall_mid|node_12,node_12,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT LEFT RIGHT RIGHT RIGHT,node_12 floor1_hall_mid floor1_exit,2.7011
+V5,floor1_hall_mid|node_12,node_21,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT LEFT RIGHT RIGHT RIGHT,node_21 floor2_left_stairs floor1_left_stairs node_11 floor1_hall_mid floor1_exit,2.7011
+V5,floor1_hall_mid|node_12,node_22,exit,1,1,1,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT LEFT RIGHT RIGHT RIGHT,node_22 node_23 node_22 node_21 floor2_left_stairs floor1_left_stairs node_11 floor1_hall_mid floor1_exit,2.7011
+V5,floor1_hall_mid|node_12,node_23,cycle,1,1,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT LEFT RIGHT RIGHT RIGHT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_right_stairs,2.7011
+V6,floor1_hall_mid|node_12,node_11,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT LEFT RIGHT DOWN RIGHT,node_11 floor1_hall_mid floor1_exit,3.6303
+V6,floor1_hall_mid|node_12,node_12,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT LEFT RIGHT DOWN RIGHT,node_12 floor1_hall_mid floor1_exit,3.6303
+V6,floor1_hall_mid|node_12,node_21,exit,1,1,1,0,LEFT RIGHT LEFT LEFT LEFT,LEFT LEFT RIGHT DOWN RIGHT,node_21 node_22 floor2_mid_stairs floor1_mid_stairs floor1_hall_mid floor1_exit,3.6303
+V6,floor1_hall_mid|node_12,node_22,exit,1,1,1,0,LEFT RIGHT LEFT LEFT LEFT,LEFT LEFT RIGHT DOWN RIGHT,node_22 node_23 node_22 floor2_mid_stairs floor1_mid_stairs floor1_hall_mid floor1_exit,3.6303
+V6,floor1_hall_mid|node_12,node_23,cycle,1,1,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT LEFT RIGHT DOWN RIGHT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_right_stairs,3.6303
+V5,floor1_left_stairs|floor2_left_stairs,node_11,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT LEFT LEFT LEFT,node_11 floor1_hall_mid floor1_exit,2.3771
+V5,floor1_left_stairs|floor2_left_stairs,node_12,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT LEFT LEFT LEFT,node_12 floor1_hall_mid floor1_exit,2.3771
+V5,floor1_left_stairs|floor2_left_stairs,node_21,blocked,1,1,0,1,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT LEFT LEFT LEFT,node_21 floor2_left_stairs floor1_left_stairs,2.3771
+V5,floor1_left_stairs|floor2_left_stairs,node_22,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT LEFT LEFT LEFT,node_22 node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,2.3771
+V5,floor1_left_stairs|floor2_left_stairs,node_23,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT LEFT LEFT LEFT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,2.3771
+V6,floor1_left_stairs|floor2_left_stairs,node_11,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT LEFT DOWN LEFT,node_11 floor1_hall_mid floor1_exit,4.0212
+V6,floor1_left_stairs|floor2_left_stairs,node_12,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT LEFT DOWN LEFT,node_12 floor1_hall_mid floor1_exit,4.0212
+V6,floor1_left_stairs|floor2_left_stairs,node_21,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT LEFT DOWN LEFT,node_21 node_22 floor2_mid_stairs floor1_mid_stairs floor1_hall_mid floor1_exit,4.0212
+V6,floor1_left_stairs|floor2_left_stairs,node_22,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT LEFT DOWN LEFT,node_22 node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,4.0212
+V6,floor1_left_stairs|floor2_left_stairs,node_23,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT LEFT DOWN LEFT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,4.0212
+V5,floor1_left_stairs|node_11,node_11,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT LEFT LEFT LEFT,node_11 floor1_hall_mid floor1_exit,2.6249
+V5,floor1_left_stairs|node_11,node_12,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT LEFT LEFT LEFT,node_12 floor1_hall_mid floor1_exit,2.6249
+V5,floor1_left_stairs|node_11,node_21,blocked,1,1,0,1,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT LEFT LEFT LEFT,node_21 floor2_left_stairs floor1_left_stairs node_11,2.6249
+V5,floor1_left_stairs|node_11,node_22,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT LEFT LEFT LEFT,node_22 node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,2.6249
+V5,floor1_left_stairs|node_11,node_23,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT LEFT LEFT LEFT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,2.6249
+V6,floor1_left_stairs|node_11,node_11,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT LEFT DOWN LEFT,node_11 floor1_hall_mid floor1_exit,4.0869
+V6,floor1_left_stairs|node_11,node_12,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT LEFT DOWN LEFT,node_12 floor1_hall_mid floor1_exit,4.0869
+V6,floor1_left_stairs|node_11,node_21,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT LEFT DOWN LEFT,node_21 node_22 floor2_mid_stairs floor1_mid_stairs floor1_hall_mid floor1_exit,4.0869
+V6,floor1_left_stairs|node_11,node_22,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT LEFT DOWN LEFT,node_22 node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,4.0869
+V6,floor1_left_stairs|node_11,node_23,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT LEFT DOWN LEFT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,4.0869
+V5,floor1_mid_stairs|floor2_mid_stairs,node_11,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_11 floor1_hall_mid floor1_exit,3.4379
+V5,floor1_mid_stairs|floor2_mid_stairs,node_12,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_12 floor1_hall_mid floor1_exit,3.4379
+V5,floor1_mid_stairs|floor2_mid_stairs,node_21,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_21 floor2_left_stairs floor1_left_stairs node_11 floor1_hall_mid floor1_exit,3.4379
+V5,floor1_mid_stairs|floor2_mid_stairs,node_22,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_22 node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,3.4379
+V5,floor1_mid_stairs|floor2_mid_stairs,node_23,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,3.4379
+V6,floor1_mid_stairs|floor2_mid_stairs,node_11,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_11 floor1_hall_mid floor1_exit,4.1506
+V6,floor1_mid_stairs|floor2_mid_stairs,node_12,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_12 floor1_hall_mid floor1_exit,4.1506
+V6,floor1_mid_stairs|floor2_mid_stairs,node_21,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_21 node_22 node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,4.1506
+V6,floor1_mid_stairs|floor2_mid_stairs,node_22,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_22 node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,4.1506
+V6,floor1_mid_stairs|floor2_mid_stairs,node_23,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,4.1506
+V5,floor1_right_stairs|floor2_right_stairs,node_11,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT RIGHT RIGHT,node_11 floor1_hall_mid floor1_exit,2.7364
+V5,floor1_right_stairs|floor2_right_stairs,node_12,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT RIGHT RIGHT,node_12 floor1_hall_mid floor1_exit,2.7364
+V5,floor1_right_stairs|floor2_right_stairs,node_21,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT RIGHT RIGHT,node_21 floor2_left_stairs floor1_left_stairs node_11 floor1_hall_mid floor1_exit,2.7364
+V5,floor1_right_stairs|floor2_right_stairs,node_22,exit,1,1,1,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT RIGHT RIGHT,node_22 node_23 node_22 node_21 floor2_left_stairs floor1_left_stairs node_11 floor1_hall_mid floor1_exit,2.7364
+V5,floor1_right_stairs|floor2_right_stairs,node_23,blocked,1,1,0,1,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT RIGHT RIGHT,node_23 floor2_right_stairs floor1_right_stairs,2.7364
+V6,floor1_right_stairs|floor2_right_stairs,node_11,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN RIGHT,node_11 floor1_hall_mid floor1_exit,6.354
+V6,floor1_right_stairs|floor2_right_stairs,node_12,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN RIGHT,node_12 floor1_hall_mid floor1_exit,6.354
+V6,floor1_right_stairs|floor2_right_stairs,node_21,exit,1,1,1,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN RIGHT,node_21 node_22 floor2_mid_stairs floor1_mid_stairs floor1_hall_mid floor1_exit,6.354
+V6,floor1_right_stairs|floor2_right_stairs,node_22,exit,1,1,1,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN RIGHT,node_22 node_23 node_22 floor2_mid_stairs floor1_mid_stairs floor1_hall_mid floor1_exit,6.354
+V6,floor1_right_stairs|floor2_right_stairs,node_23,blocked,1,1,0,1,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN RIGHT,node_23 floor2_right_stairs floor1_right_stairs,6.354
+V5,floor1_right_stairs|node_12,node_11,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT RIGHT RIGHT,node_11 floor1_hall_mid floor1_exit,2.8483
+V5,floor1_right_stairs|node_12,node_12,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT RIGHT RIGHT,node_12 floor1_hall_mid floor1_exit,2.8483
+V5,floor1_right_stairs|node_12,node_21,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT RIGHT RIGHT,node_21 floor2_left_stairs floor1_left_stairs node_11 floor1_hall_mid floor1_exit,2.8483
+V5,floor1_right_stairs|node_12,node_22,exit,1,1,1,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT RIGHT RIGHT,node_22 node_23 node_22 node_21 floor2_left_stairs floor1_left_stairs node_11 floor1_hall_mid floor1_exit,2.8483
+V5,floor1_right_stairs|node_12,node_23,blocked,1,1,0,1,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT RIGHT RIGHT,node_23 floor2_right_stairs floor1_right_stairs node_12,2.8483
+V6,floor1_right_stairs|node_12,node_11,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN RIGHT,node_11 floor1_hall_mid floor1_exit,9.3444
+V6,floor1_right_stairs|node_12,node_12,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN RIGHT,node_12 floor1_hall_mid floor1_exit,9.3444
+V6,floor1_right_stairs|node_12,node_21,exit,1,1,1,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN RIGHT,node_21 node_22 floor2_mid_stairs floor1_mid_stairs floor1_hall_mid floor1_exit,9.3444
+V6,floor1_right_stairs|node_12,node_22,exit,1,1,1,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN RIGHT,node_22 node_23 node_22 floor2_mid_stairs floor1_mid_stairs floor1_hall_mid floor1_exit,9.3444
+V6,floor1_right_stairs|node_12,node_23,blocked,1,1,0,1,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN RIGHT,node_23 floor2_right_stairs floor1_right_stairs node_12,9.3444
+V5,floor2_left_stairs|node_21,node_11,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT LEFT LEFT LEFT,node_11 floor1_hall_mid floor1_exit,6.6075
+V5,floor2_left_stairs|node_21,node_12,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT LEFT LEFT LEFT,node_12 floor1_hall_mid floor1_exit,6.6075
+V5,floor2_left_stairs|node_21,node_21,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT LEFT LEFT LEFT,node_21 floor2_left_stairs floor1_left_stairs node_11 floor1_hall_mid floor1_exit,6.6075
+V5,floor2_left_stairs|node_21,node_22,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT LEFT LEFT LEFT,node_22 node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,6.6075
+V5,floor2_left_stairs|node_21,node_23,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT LEFT LEFT LEFT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,6.6075
+V6,floor2_left_stairs|node_21,node_11,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT LEFT DOWN LEFT,node_11 floor1_hall_mid floor1_exit,6.9405
+V6,floor2_left_stairs|node_21,node_12,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT LEFT DOWN LEFT,node_12 floor1_hall_mid floor1_exit,6.9405
+V6,floor2_left_stairs|node_21,node_21,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT LEFT DOWN LEFT,node_21 node_22 floor2_mid_stairs floor1_mid_stairs floor1_hall_mid floor1_exit,6.9405
+V6,floor2_left_stairs|node_21,node_22,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT LEFT DOWN LEFT,node_22 node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,6.9405
+V6,floor2_left_stairs|node_21,node_23,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT LEFT DOWN LEFT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,6.9405
+V5,floor2_mid_stairs|node_22,node_11,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_11 floor1_hall_mid floor1_exit,3.2747
+V5,floor2_mid_stairs|node_22,node_12,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_12 floor1_hall_mid floor1_exit,3.2747
+V5,floor2_mid_stairs|node_22,node_21,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_21 floor2_left_stairs floor1_left_stairs node_11 floor1_hall_mid floor1_exit,3.2747
+V5,floor2_mid_stairs|node_22,node_22,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_22 node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,3.2747
+V5,floor2_mid_stairs|node_22,node_23,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,3.2747
+V6,floor2_mid_stairs|node_22,node_11,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_11 floor1_hall_mid floor1_exit,7.1384
+V6,floor2_mid_stairs|node_22,node_12,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_12 floor1_hall_mid floor1_exit,7.1384
+V6,floor2_mid_stairs|node_22,node_21,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_21 node_22 node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,7.1384
+V6,floor2_mid_stairs|node_22,node_22,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_22 node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,7.1384
+V6,floor2_mid_stairs|node_22,node_23,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,7.1384
+V5,floor2_right_stairs|node_23,node_11,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT RIGHT RIGHT,node_11 floor1_hall_mid floor1_exit,4.7367
+V5,floor2_right_stairs|node_23,node_12,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT RIGHT RIGHT,node_12 floor1_hall_mid floor1_exit,4.7367
+V5,floor2_right_stairs|node_23,node_21,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT RIGHT RIGHT,node_21 floor2_left_stairs floor1_left_stairs node_11 floor1_hall_mid floor1_exit,4.7367
+V5,floor2_right_stairs|node_23,node_22,exit,1,1,1,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT RIGHT RIGHT,node_22 node_23 node_22 node_21 floor2_left_stairs floor1_left_stairs node_11 floor1_hall_mid floor1_exit,4.7367
+V5,floor2_right_stairs|node_23,node_23,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT RIGHT RIGHT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,4.7367
+V6,floor2_right_stairs|node_23,node_11,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN RIGHT,node_11 floor1_hall_mid floor1_exit,9.0643
+V6,floor2_right_stairs|node_23,node_12,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN RIGHT,node_12 floor1_hall_mid floor1_exit,9.0643
+V6,floor2_right_stairs|node_23,node_21,exit,1,1,1,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN RIGHT,node_21 node_22 floor2_mid_stairs floor1_mid_stairs floor1_hall_mid floor1_exit,9.0643
+V6,floor2_right_stairs|node_23,node_22,exit,1,1,1,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN RIGHT,node_22 node_23 node_22 floor2_mid_stairs floor1_mid_stairs floor1_hall_mid floor1_exit,9.0643
+V6,floor2_right_stairs|node_23,node_23,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN RIGHT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,9.0643
+V5,node_21|node_22,node_11,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_11 floor1_hall_mid floor1_exit,7.3793
+V5,node_21|node_22,node_12,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_12 floor1_hall_mid floor1_exit,7.3793
+V5,node_21|node_22,node_21,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_21 floor2_left_stairs floor1_left_stairs node_11 floor1_hall_mid floor1_exit,7.3793
+V5,node_21|node_22,node_22,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_22 node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,7.3793
+V5,node_21|node_22,node_23,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT LEFT LEFT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,7.3793
+V6,node_21|node_22,node_11,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN LEFT,node_11 floor1_hall_mid floor1_exit,10.3787
+V6,node_21|node_22,node_12,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN LEFT,node_12 floor1_hall_mid floor1_exit,10.3787
+V6,node_21|node_22,node_21,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN LEFT,node_21 node_22 floor2_mid_stairs floor1_mid_stairs floor1_hall_mid floor1_exit,10.3787
+V6,node_21|node_22,node_22,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN LEFT,node_22 node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,10.3787
+V6,node_21|node_22,node_23,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN LEFT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,10.3787
+V5,node_22|node_23,node_11,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT RIGHT LEFT,node_11 floor1_hall_mid floor1_exit,5.6971
+V5,node_22|node_23,node_12,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT RIGHT LEFT,node_12 floor1_hall_mid floor1_exit,5.6971
+V5,node_22|node_23,node_21,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT RIGHT LEFT,node_21 floor2_left_stairs floor1_left_stairs node_11 floor1_hall_mid floor1_exit,5.6971
+V5,node_22|node_23,node_22,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT RIGHT LEFT,node_22 node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,5.6971
+V5,node_22|node_23,node_23,exit,1,0,0,0,LEFT RIGHT RIGHT LEFT LEFT,LEFT RIGHT RIGHT RIGHT LEFT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,5.6971
+V6,node_22|node_23,node_11,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN LEFT,node_11 floor1_hall_mid floor1_exit,7.1225
+V6,node_22|node_23,node_12,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN LEFT,node_12 floor1_hall_mid floor1_exit,7.1225
+V6,node_22|node_23,node_21,exit,1,1,1,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN LEFT,node_21 node_22 floor2_mid_stairs floor1_mid_stairs floor1_hall_mid floor1_exit,7.1225
+V6,node_22|node_23,node_22,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN LEFT,node_22 node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,7.1225
+V6,node_22|node_23,node_23,exit,1,0,0,0,LEFT RIGHT LEFT LEFT LEFT,LEFT RIGHT RIGHT DOWN LEFT,node_23 floor2_right_stairs floor1_right_stairs node_12 floor1_hall_mid floor1_exit,7.1225

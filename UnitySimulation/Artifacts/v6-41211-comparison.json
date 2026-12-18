@@ -1,0 +1,83 @@
+{
+  "seed": 41211,
+  "hashes": {
+    "V5-41211.onnx": "11e89e2fcdaefdb0038b3ffc1e8f44399bf80105e555a77183bb79ae3e1c334f",
+    "V6-41211.onnx": "c365092b17ccfcb1d01571a189b9fa55f3abe6e297f593cbabf69e20e674b2e9",
+    "v5-pairs.json": "67509f438ea05171fe178cfa70b7fd8b52692ea325b40754d7186435844dcb8a",
+    "sign-v6.json": "41050a74eab307251eaa18611c72d88f09b909b5eba1f5315564d6dfaf3e248c"
+  },
+  "pairs": {
+    "full": {
+      "V5": {
+        "exit": 436,
+        "reference_exits": 436,
+        "matched": 436,
+        "seconds": 11909.213431666127,
+        "heat_seconds": 2319.511718433133,
+        "heat_changes": 20,
+        "plan_changes": 14,
+        "exact_heat_pairs": 10,
+        "stop": 64
+      },
+      "V6": {
+        "exit": 464,
+        "reference_exits": 464,
+        "matched": 436,
+        "seconds": 10979.203141718794,
+        "heat_seconds": 2392.6558624764994,
+        "heat_changes": 20,
+        "plan_changes": 20,
+        "exact_heat_pairs": 6,
+        "stop": 36
+      }
+    },
+    "installed": {
+      "V5": {
+        "exit": 436,
+        "reference_exits": 436,
+        "matched": 436,
+        "seconds": 12058.488802347223,
+        "heat_seconds": 2773.3452053726755,
+        "heat_changes": 19,
+        "plan_changes": 12,
+        "exact_heat_pairs": 10,
+        "stop": 64
+      },
+      "V6": {
+        "exit": 458,
+        "reference_exits": 458,
+        "matched": 436,
+        "seconds": 11649.908938601873,
+        "heat_seconds": 2989.056019147328,
+        "heat_changes": 18,
+        "plan_changes": 18,
+        "exact_heat_pairs": 0,
+        "stop": 42
+      }
+    }
+  },
+  "dynamic": {
+    "V5": {
+      "blocked": 6,
+      "incomplete": 3,
+      "exit": 59,
+      "cycle": 2,
+      "reachable": 65,
+      "affected": 10,
+      "rerouted": 4,
+      "unsigned": 6,
+      "median_update_ms": 2.8619000000000003
+    },
+    "V6": {
+      "blocked": 4,
+      "incomplete": 3,
+      "exit": 62,
+      "cycle": 1,
+      "reachable": 65,
+      "affected": 12,
+      "rerouted": 9,
+      "unsigned": 4,
+      "median_update_ms": 5.2523
+    }
+  }
+}
