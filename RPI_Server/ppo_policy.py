@@ -125,13 +125,18 @@ def compare(snapshot, result):
                 elapsed = (perf_counter() - before) * 1000
                 rows[start][key] = dict(outcome=outcome, rollout_ms=elapsed,
                                         **metrics(path, result["edges"]))
+        from travel import estimate, load_profile
+        profile = load_profile()
+        for pair in rows.values():
+            for row in pair.values():
+                row.update(estimate(row["points"], result["edges"], profile))
         coordinated = None
         if V3_MODEL.is_file():
             from sign_policy import propose, review
             if _sign_policy is None:
                 _sign_policy = load_policy(V3_MODEL, V3_SHA)
             coordinated = review(result, propose(_sign_policy, result))
-        return dict(model_sha256=SHA, graph_version=result["graph_version"],
+        return dict(travel_profile=profile, model_sha256=SHA, graph_version=result["graph_version"],
                     coordinated=coordinated, v3_sha256=V3_SHA if coordinated else None,
                     v2_sha256=V2_SHA if _enhanced_policy is not None else None,
                     algorithm=result["algorithm_version"], rows=rows)

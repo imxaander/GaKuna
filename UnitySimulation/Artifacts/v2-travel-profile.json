@@ -1,0 +1,21 @@
+{
+  "basis": "illustrative",
+  "hall_mps": 1.0,
+  "stairs_mps": 0.5,
+  "lengths_m": {
+    "floor1_hall_mid|node_11": 5.5,
+    "floor1_hall_mid|node_12": 5.5,
+    "floor1_exit|floor1_hall_mid": 1.62,
+    "node_21|node_22": 5.5,
+    "node_22|node_23": 5.5,
+    "floor2_left_stairs|node_21": 3.35215,
+    "floor2_mid_stairs|node_22": 4.28,
+    "floor2_right_stairs|node_23": 3.35215,
+    "floor1_left_stairs|floor2_left_stairs": 2.65,
+    "floor1_mid_stairs|floor2_mid_stairs": 2.65,
+    "floor1_right_stairs|floor2_right_stairs": 2.65,
+    "floor1_left_stairs|node_11": 3.35215,
+    "floor1_hall_mid|floor1_mid_stairs": 4.28,
+    "floor1_right_stairs|node_12": 3.35215
+  }
+}

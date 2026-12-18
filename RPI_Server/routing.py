@@ -155,6 +155,7 @@ def calculate_routes(snapshot):
         cost = math.floor(length * (1 + 3 * (edge_heat if edge_heat is not None else 0)) * 1_000_000 + 0.5)
         edge_results[edge_id] = {
             "state": state, "heat": edge_heat, "uncertain": uncertain,
+            "heat_complete": heat_known and not first_heat["partial"] and not second_heat["partial"],
             "cost_millionths": cost,
         }
         if state != "blocked":
