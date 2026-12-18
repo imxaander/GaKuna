@@ -101,6 +101,68 @@ and exported an ONNX checkpoint. Mean training reward was −0.855 at the
 final summary. Its [offline evaluation](Artifacts/smoke-evaluation.json)
 reached the exit for 10 of 25 held-out starts and stopped on the other 15.
 
+## V5 paired thermal and access pilot
+
+See the [pilot report](Artifacts/v5-pilot.md). V5 uses the same Unity sign
+player and SignV3 behavior as V4. The observation encoding and inference
+mask have changed. Use `generate_v5.graph(snapshot, ambient)` followed by
+`generate_v5.predict(model, result, previous)` in offline experiments.
+Only simulated inputs are supported. Only the edges and node features are
+used for inference. The original strict route overlay is never recomputed
+as provisional guidance. Keep provisional outputs out of hardware control.
+
+From UnitySimulation in the ML-Agents environment, run the following.
+
+~~~powershell
+python generate_v5.py
+python -m unittest test_v4 test_v5
+foreach ($seed in 41209..41211) { python evaluate_v5.py $seed }
+python audit_v5.py
+~~~
+
+The last command requires the v4 deterministic validation evidence ZIP at
+the repository root. For new training, first rebuild the sign player using
+the Unity menu described below. Run `./train_v5.ps1 -Seed 41212` with a fresh
+seed. A paired V4 comparison requires the corresponding V4 checkpoint.
+
+## V4 coordinated PPO pilot
+
+V4 retains the SignV3 Unity behavior, 84 edge features, 16 previous-action
+indicators and five discrete branches. Each training episode has two decisions.
+The 480 episodes include the original 240 training cases and a second copy
+with refreshed observations and explicit blockage states. The agent only
+receives the resulting observations and action mask.
+
+Each sign can select STOP. A direction is available only when every segment
+to the next sign or exit is clear with complete heat observations. This local
+mask still permits incompatible decisions across signs. The model requires
+the same mask at inference through `propose(model, result, masked=True)`.
+The middle landing lacks heat coverage under the current graph, so even a
+clear report leaves the Node 22 DOWN action masked.
+
+The training reward combines half the original coordinated score with 0.1
+per sign matching the exhaustive reference. Unity deducts 0.01 per changed
+sign on the second decision. Reference actions shape the training reward.
+The network receives no reference actions during inference. The V4 learning
+rate, batch size and buffer also changed, so the comparison cannot isolate
+the effect of reward shaping alone.
+
+1. In Unity 6000.3.7f1 run **GaKuna > Build sign training player**.
+2. From this directory run `python test_v4.py` in the ML-Agents environment.
+3. Run `./train_v4.ps1 -Seed 41212` with a fresh seed. The script generates
+   the bank, runs 20,000 steps and evaluates the exported ONNX file.
+4. For archived seeds 41209 through 41211, regenerate the bank with
+   `python generate_v4.py` and run `python evaluate_v4.py 41209` for each
+   seed. The common baseline is V3B seed 41209. The evaluator rejects
+   overlap with training observations and checks the archived test hash.
+5. With the v4 deterministic validation evidence ZIP in the project root,
+   `python audit_v4.py` replays the 16 known cases and additional diagnostics.
+
+The comparison uses independent initial decisions. Acceptance means matching
+the five reference exit/stop outcomes. Exact agreement additionally requires
+all five actions to match. No failed proposal is replaced. The known cases
+are diagnostic checks only. The dashboard retains its existing models.
+
 ## Reproduce the policy comparison
 
 From this directory, in the ML-Agents environment with NumPy and ONNX 1.15,

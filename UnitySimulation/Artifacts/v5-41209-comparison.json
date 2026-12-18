@@ -1,0 +1,101 @@
+{
+  "seed": 41209,
+  "hashes": {
+    "v5-pairs.json": "67509f438ea05171fe178cfa70b7fd8b52692ea325b40754d7186435844dcb8a",
+    "sign-v5.json": "d634448452ff0d6848d69b243691e8e8cf87aeac00de189b6c957224bac00de9",
+    "V4-41209.onnx": "51687b2a3cc17b91a289d0e407de28eb73ced5583bafba41583fc9a9fb3684d7",
+    "V5-41209.onnx": "d70910b40f4a04a9441cc83e62d099490b15b737cd1079bf23bfaa2156e047a0",
+    "v3b-test.json": "c3cd74b4c2a8d2de355aad181ab9cace9548f4a0832054ab9ced2df2d6248da4"
+  },
+  "totals": {
+    "full/V4": {
+      "exit": 431,
+      "frames": 100,
+      "accepted": 91,
+      "exact": 40,
+      "reference_exits": 436,
+      "heat_changes": 20,
+      "exact_heat_pairs": 0,
+      "stop": 53,
+      "cycle": 8,
+      "dead_end": 8
+    },
+    "full/V4_with_V5_mask": {
+      "exit": 427,
+      "frames": 100,
+      "accepted": 96,
+      "exact": 49,
+      "reference_exits": 436,
+      "heat_changes": 20,
+      "exact_heat_pairs": 0,
+      "stop": 73
+    },
+    "full/V5": {
+      "exit": 436,
+      "frames": 100,
+      "accepted": 100,
+      "exact": 97,
+      "reference_exits": 436,
+      "heat_changes": 20,
+      "exact_heat_pairs": 20,
+      "stop": 64
+    },
+    "ambient/V4": {
+      "exit": 418,
+      "frames": 100,
+      "accepted": 88,
+      "exact": 49,
+      "reference_exits": 436,
+      "heat_changes": 19,
+      "exact_heat_pairs": 0,
+      "stop": 73,
+      "cycle": 7,
+      "dead_end": 2
+    },
+    "ambient/V4_with_V5_mask": {
+      "exit": 420,
+      "frames": 100,
+      "accepted": 93,
+      "exact": 54,
+      "reference_exits": 436,
+      "heat_changes": 19,
+      "exact_heat_pairs": 0,
+      "stop": 80
+    },
+    "ambient/V5": {
+      "exit": 436,
+      "frames": 100,
+      "accepted": 100,
+      "exact": 95,
+      "reference_exits": 436,
+      "heat_changes": 19,
+      "exact_heat_pairs": 19,
+      "stop": 64
+    },
+    "legacy/V4": {
+      "stop": 81,
+      "frames": 40,
+      "accepted": 38,
+      "exact": 36,
+      "reference_exits": 119,
+      "exit": 118,
+      "dead_end": 1
+    },
+    "legacy/V4_with_V5_mask": {
+      "stop": 82,
+      "frames": 40,
+      "accepted": 39,
+      "exact": 37,
+      "reference_exits": 119,
+      "exit": 118
+    },
+    "legacy/V5": {
+      "stop": 81,
+      "frames": 40,
+      "accepted": 40,
+      "exact": 37,
+      "reference_exits": 119,
+      "exit": 119
+    }
+  }
+}
