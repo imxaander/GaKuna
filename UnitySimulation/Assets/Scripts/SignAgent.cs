@@ -15,8 +15,25 @@ namespace GaKuna.Simulation
 
         public override void Initialize()
         {
+            var args = System.Environment.GetCommandLineArgs();
+            int path = System.Array.IndexOf(args, "--sign-bank");
+            if (path >= 0)
+            {
+                bank = JArray.Parse(System.IO.File.ReadAllText(args[path + 1]));
+                return;
+            }
             var resource = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--balanced") >= 0 ? "SignBalanced" : "SignTraining";
             bank = JArray.Parse(Resources.Load<TextAsset>(resource).text);
+        }
+
+        public override void WriteDiscreteActionMask(IDiscreteActionMask mask)
+        {
+            var allowed = episode[frame]["mask"];
+            if (allowed == null) return;
+            int offset = 0;
+            for (int i = 0; i < 5; i++)
+                for (int j = 0; j < (i == 3 ? 4 : 3); j++)
+                    mask.SetActionEnabled(i, j, (bool)allowed[offset++]);
         }
 
         public override void OnEpisodeBegin()

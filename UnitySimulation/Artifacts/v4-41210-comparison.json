@@ -1,0 +1,3408 @@
+{
+  "seed": 41210,
+  "hashes": {
+    "V3B-41209.onnx": "3affbb6e188b5b3dc3faffe2468b80829aa1220230c0367341a392098bc3e73e",
+    "V4-41210.onnx": "a2bde822d64ef61fba7cc95485e3cfd5826decf034ce4b69e33e3377c8aa78c6",
+    "v3b-test.json": "c3cd74b4c2a8d2de355aad181ab9cace9548f4a0832054ab9ced2df2d6248da4",
+    "sign-v4.json": "b88ed74a1791cb884bf8f3c096eed528fb257a5a68dfa30e9fc654e42410aae0"
+  },
+  "totals": {
+    "v3b": {
+      "unverified": 18,
+      "stop": 120,
+      "accepted_plans": 4,
+      "exact_plans": 4,
+      "hidden_block_paths": 11,
+      "all_exit": 0,
+      "blocked": 11,
+      "exit": 51
+    },
+    "v3b_masked": {
+      "stop": 149,
+      "accepted_plans": 16,
+      "exact_plans": 16,
+      "hidden_block_paths": 0,
+      "all_exit": 0,
+      "exit": 51
+    },
+    "v4_masked": {
+      "stop": 82,
+      "accepted_plans": 32,
+      "exact_plans": 32,
+      "hidden_block_paths": 0,
+      "all_exit": 15,
+      "exit": 113,
+      "dead_end": 5
+    },
+    "reference": {
+      "stop": 81,
+      "accepted_plans": 40,
+      "exact_plans": 40,
+      "hidden_block_paths": 0,
+      "all_exit": 18,
+      "exit": 119
+    }
+  },
+  "rows": [
+    {
+      "case": 0,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "unverified",
+        "unverified",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 0,
+      "model": "v3b_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 0,
+      "model": "v4_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 0,
+      "model": "reference",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 1,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "blocked",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 1
+    },
+    {
+      "case": 1,
+      "model": "v3b_masked",
+      "actions": [
+        "STOP",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 1,
+      "model": "v4_masked",
+      "actions": [
+        "STOP",
+        "RIGHT",
+        "LEFT",
+        "LEFT",
+        "LEFT"
+      ],
+      "states": [
+        "stop",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 1,
+      "model": "reference",
+      "actions": [
+        "RIGHT",
+        "RIGHT",
+        "LEFT",
+        "LEFT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 2,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "unverified",
+        "blocked",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 1
+    },
+    {
+      "case": 2,
+      "model": "v3b_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 2,
+      "model": "v4_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 2,
+      "model": "reference",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 3,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 3,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 3,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 3,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 4,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 4,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 4,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 4,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 5,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 5,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 5,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 5,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 6,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "blocked",
+        "blocked",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 2
+    },
+    {
+      "case": 6,
+      "model": "v3b_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 6,
+      "model": "v4_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 6,
+      "model": "reference",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 7,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 7,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 7,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "LEFT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 7,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "LEFT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 8,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "unverified",
+        "unverified",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 8,
+      "model": "v3b_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 8,
+      "model": "v4_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 8,
+      "model": "reference",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 9,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 9,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 9,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "LEFT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 9,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "LEFT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 10,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "unverified",
+        "blocked",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 1
+    },
+    {
+      "case": 10,
+      "model": "v3b_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 10,
+      "model": "v4_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 10,
+      "model": "reference",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 11,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 11,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 11,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "LEFT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 11,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "LEFT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 12,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "unverified",
+        "unverified",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 12,
+      "model": "v3b_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 12,
+      "model": "v4_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 12,
+      "model": "reference",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 13,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 13,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 13,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 13,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 14,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 14,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 14,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 14,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 15,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "blocked",
+        "blocked",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 2
+    },
+    {
+      "case": 15,
+      "model": "v3b_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 15,
+      "model": "v4_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "LEFT"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "dead_end"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 15,
+      "model": "reference",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 16,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "blocked",
+        "unverified",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 1
+    },
+    {
+      "case": 16,
+      "model": "v3b_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 16,
+      "model": "v4_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 16,
+      "model": "reference",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 17,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 17,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 17,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "LEFT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 17,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "LEFT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 18,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 18,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 18,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 18,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 19,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 19,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 19,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 19,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 20,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "unverified",
+        "unverified",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 20,
+      "model": "v3b_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 20,
+      "model": "v4_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 20,
+      "model": "reference",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 21,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 21,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 21,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 21,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 22,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "unverified",
+        "unverified",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 22,
+      "model": "v3b_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 22,
+      "model": "v4_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 22,
+      "model": "reference",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 23,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "blocked",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 1
+    },
+    {
+      "case": 23,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 23,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "STOP",
+        "RIGHT",
+        "RIGHT",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "stop",
+        "exit",
+        "exit",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 23,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "STOP",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT"
+      ],
+      "states": [
+        "exit",
+        "stop",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 24,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 24,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 24,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "LEFT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "exit",
+        "exit"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 24,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "LEFT",
+        "LEFT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 25,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 25,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 25,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 25,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 26,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 26,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 26,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "STOP",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "stop",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 26,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "STOP",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "stop",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 27,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 27,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 27,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 27,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 28,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "unverified",
+        "unverified",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 28,
+      "model": "v3b_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 28,
+      "model": "v4_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 28,
+      "model": "reference",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 29,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 29,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 29,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "LEFT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 29,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "LEFT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 30,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "unverified",
+        "unverified",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 30,
+      "model": "v3b_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 30,
+      "model": "v4_masked",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 30,
+      "model": "reference",
+      "actions": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 31,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 31,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 31,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "LEFT",
+        "LEFT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 31,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "LEFT",
+        "LEFT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 32,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 32,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 32,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 32,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 33,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 33,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 33,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 33,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 34,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 34,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 34,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "RIGHT",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "dead_end",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 34,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 35,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 35,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 35,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "LEFT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 35,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "LEFT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 36,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "unverified",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 36,
+      "model": "v3b_masked",
+      "actions": [
+        "STOP",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 36,
+      "model": "v4_masked",
+      "actions": [
+        "STOP",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "LEFT"
+      ],
+      "states": [
+        "stop",
+        "exit",
+        "dead_end",
+        "dead_end",
+        "exit"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 36,
+      "model": "reference",
+      "actions": [
+        "STOP",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "LEFT"
+      ],
+      "states": [
+        "stop",
+        "exit",
+        "stop",
+        "stop",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 37,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "blocked",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 1
+    },
+    {
+      "case": 37,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 37,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "STOP",
+        "RIGHT",
+        "RIGHT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "stop",
+        "exit",
+        "exit",
+        "dead_end"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 37,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 38,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 38,
+      "model": "v3b_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 38,
+      "model": "v4_masked",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 38,
+      "model": "reference",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "stop",
+        "stop",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    },
+    {
+      "case": 39,
+      "model": "v3b",
+      "actions": [
+        "LEFT",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "blocked",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 1
+    },
+    {
+      "case": 39,
+      "model": "v3b_masked",
+      "actions": [
+        "STOP",
+        "RIGHT",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "exit",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 39,
+      "model": "v4_masked",
+      "actions": [
+        "STOP",
+        "RIGHT",
+        "STOP",
+        "LEFT",
+        "LEFT"
+      ],
+      "states": [
+        "stop",
+        "exit",
+        "stop",
+        "exit",
+        "exit"
+      ],
+      "accepted": false,
+      "excess_cost": null,
+      "hidden": 0
+    },
+    {
+      "case": 39,
+      "model": "reference",
+      "actions": [
+        "STOP",
+        "RIGHT",
+        "LEFT",
+        "LEFT",
+        "LEFT"
+      ],
+      "states": [
+        "stop",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "accepted": true,
+      "excess_cost": 0.0,
+      "hidden": 0
+    }
+  ]
+}
