@@ -116,6 +116,40 @@ class DashboardTests(unittest.TestCase):
                 if plan["provisional"]:
                     self.assertIsNone(plan["proposal_travel"][node]["exposure_score_s"])
 
+    def test_v61_two_frame_parity_and_isolation(self):
+        import csv
+        import importlib.util
+        if not importlib.util.find_spec("onnx"):
+            self.skipTest("Optional ONNX dependency unavailable")
+        import ppo_policy
+        folder = Path(__file__).resolve().parents[2] / "UnitySimulation/Artifacts"
+        cases = json.loads((folder / "operational-test.json").read_bytes())["cases"]
+        with (folder / "final-V61-41209.csv").open() as f:
+            truth = {(r["profile"],r["case"]):r for r in csv.DictReader(f)}
+        url = "/api/prototype/ppo-comparison"
+        for profile in ("full", "installed"):
+            for case in cases:
+                if case["category"] != "dynamic":
+                    continue
+                old, current = json.loads(json.dumps(case["frames"]))
+                if profile == "installed":
+                    for frame in (old,current):
+                        for n,d in frame["nodes"].items():
+                            if n != "node_23":
+                                d.pop("thermal",None)
+                plan = ppo_policy.compare_v61(current, server.THERMAL_INSTALLED, old)
+                expected = truth[profile,case["id"]]
+                self.assertEqual(" ".join(plan["previous"]),expected["initial"])
+                self.assertEqual(" ".join(plan["proposal"]),expected["revised"])
+                self.assertNotIn("selected",plan)
+        result = self.client.post(url,json=dict(current,v61_previous=old)).get_json()["v61"]
+        self.assertEqual(result["proposal"], list(plan["proposal"]))
+        self.assertEqual(result["ambient_nodes"], ["node_11","node_12","node_21","node_22"])
+        self.assertIsNone(self.client.post(url,json=current).get_json()["v61"]["previous"])
+        for bad in (current,dict(old,source="live"),dict(old,actions=[])):
+            self.assertEqual(self.client.post(url,json=dict(current,v61_previous=bad)).status_code,400)
+        self.assertEqual(self.client.post('/api/hardware-control',json=dict(enabled=True,mode='v61')).status_code,400)
+
     def test_ppo_comparison(self):
         import importlib.util
         if not importlib.util.find_spec("onnx"):

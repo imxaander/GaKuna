@@ -1645,7 +1645,14 @@ def api_simulated_routes():
 def api_ppo_comparison():
     try:
         snapshot = request.get_json(silent=True)
+        previous = snapshot.pop("v61_previous", None) if isinstance(snapshot, dict) else None
         result = calculate_simulated_snapshot(snapshot)
+        if previous is not None:
+            prior = calculate_simulated_snapshot(previous)
+            if previous["timestamp"] >= snapshot["timestamp"]:
+                raise ValueError("V6.1 baseline must precede the current observation")
+            previous = dict(source="simulated", timestamp=previous["timestamp"], nodes=previous["nodes"],
+                            segments={k:e["state"] for k,e in prior["edges"].items()})
     except (ValueError, TypeError, OverflowError) as error:
         return jsonify(error=str(error)), 400
     try:
@@ -1653,7 +1660,7 @@ def api_ppo_comparison():
         if "camera_simulation" in result:
             snapshot = dict(snapshot, segments=result["camera_simulation"]["segments"])
         from sign_plans import ambient_comparison
-        report = compare(snapshot, result, THERMAL_INSTALLED)
+        report = compare(snapshot, result, THERMAL_INSTALLED, previous=previous)
         report["ambient_comparison"] = ambient_comparison(result, THERMAL_INSTALLED)
         return jsonify(report)
     except Exception:
@@ -2981,6 +2988,7 @@ HTML_TEMPLATE = """
         </select></label>
         <label>Map algorithm <select id="sim-algorithm">
           <option value="graph">Hazard-aware graph</option>
+          <option value="v61">PPO V6.1</option>
           <option value="v5">PPO V5</option>
           <option value="v5ref">V5 deterministic reference</option>
           <option value="ppo">PPO V1</option><option value="v2">PPO V2</option>
@@ -2995,7 +3003,12 @@ HTML_TEMPLATE = """
         <button class="model-tool-btn" id="sim-inventory" title="Keep the current air readings and passages. Remove thermal readings at unequipped nodes.">Apply installed sensors</button>
         <button class="model-tool-btn" id="sim-png" onclick="saveSimulationImage()" disabled>Save PNG</button>
       </div>
-      <p class="model-path-status">V5 shows the proposed five signs. The deterministic reference evaluates the same inputs. Dashed paths are tentative. V1 and V2 use independent starts. Only V3B checked mode substitutes a reference plan.</p>
+      <div id="v61-tools" hidden>
+        <button type="button" class="model-tool-btn" id="v61-pin" disabled>Pin starting conditions</button>
+        <button type="button" class="model-tool-btn" id="v61-clear" disabled>Clear baseline</button>
+        <span id="v61-status" role="status"></span>
+      </div>
+      <p class="model-path-status">V6.1 and V5 show the five proposed signs. Dashed paths are tentative. V1 and V2 use independent starts. Only V3B checked mode substitutes a reference plan.</p>
       <p id="sim-banner" role="status"></p>
       <div id="v5-summary" hidden></div>
       <div id="sim-model"></div>
@@ -3008,7 +3021,7 @@ HTML_TEMPLATE = """
           <label><input id="simulation-enabled" type="checkbox"> Enable simulated route overlay</label>
           <details>
             <summary>PPO vs. hazard-aware routing</summary>
-            <p>Simulation only. Each comparison starts without previous sign actions. Recordings replay the hazard-aware graph. The JSON export includes the V5 proposal and deterministic sign reference.</p>
+            <p>Simulation only. V6.1 uses the pinned starting conditions when available. Other comparisons start without previous actions. Recordings replay the hazard-aware graph. JSON includes V5 and V6.1 proposals and sign references.</p>
             <button type="button" id="ppo-run" disabled>Compare five starts</button>
             <button type="button" id="ppo-export" disabled>Export comparison JSON</button>
             <div id="ppo-results" aria-live="polite" style="overflow:auto"></div>
@@ -3720,7 +3733,8 @@ HTML_TEMPLATE = """
     const preset = document.getElementById('unity-preset');
     const scenario = prototypeSimulation.replaying() ? 'Replay' : preset.selectedOptions[0].textContent;
     const heading = [scenario, model, data?.ambient ? 'PROVISIONAL DHT22' : '',
-      (model.includes('raw') || model==='PPO V5') && data?.rejected ? 'REJECTED' : '', independent ? 'Independent starts' : '', data?.fallback ? 'REFERENCE FALLBACK' : '',
+      model==='PPO V6.1' ? 'SIMULATION ONLY' : '',
+      (model.includes('raw') || model==='PPO V5' || model==='PPO V6.1') && data?.rejected ? 'REJECTED' : '', independent ? 'Independent starts' : '', data?.fallback ? 'REFERENCE FALLBACK' : '',
       buildingRouteNodeId ? 'Node '+buildingRouteNodeId.slice(-2) : 'All starts'].filter(Boolean).join(' | ');
     return [heading, Object.entries(data?.routes || {}).map(([id,r]) => {
       const state = r.action || buildingSignState(id,true,r) || 'withheld';

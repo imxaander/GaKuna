@@ -4,35 +4,16 @@ import json
 import random
 
 from generate_v5 import INVENTORY, PROJECT
-from routing import edge_length
+from sign_v61 import SECONDS, SECONDS_PER_UNIT, encode
 from sign_plans import LEGS, NODES, OPTIONS, PLANS, ROUTES, optimize, verify
 from sign_v5 import mask
-from thermal_v6 import candidate, observations
+from sign_v61 import candidate
 from scenario_bank import LINKS, check_split
 
 BANK = PROJECT / "Builds/sign-v6.json"
-SECONDS_PER_UNIT = 14 / (edge_length("node_11", "floor1_hall_mid") +
-                         edge_length("floor1_hall_mid", "floor1_exit"))
-SECONDS = {k: edge_length(*k.split("|")) * SECONDS_PER_UNIT for k in LINKS}
 FULL = dict.fromkeys(NODES, True)
 BITS = {(n, a): 1 << i for i, (n, a) in enumerate(
     (n, a) for n, choices in zip(NODES, OPTIONS) for a in choices)}
-
-
-def encode(snapshot, inventory, previous=None):
-    g = candidate(snapshot, inventory, previous)
-    x = observations(g)
-    for key in LINKS:
-        e = g["edges"][key]
-        changed = previous is not None and previous["segments"].get(key, "unknown") != e["passage"]
-        slopes = [sum(w * (g["nodes"][n]["rise"] or 0) for n, w in g["points"][p]["weights"].items())
-                  for p in key.split("|")]
-        e["rise"] = sum(slopes) / 40  # mean slope normalized by the 20 C air range
-        projected = min(1., (e["heat"] or 0.) + e["rise"] * SECONDS[key])
-        x.extend([SECONDS[key] / 14, projected, float(changed)])
-    if len(x) != 279:
-        raise ValueError("Unity V6 expects 279 features plus 16 previous actions")
-    return g, x
 
 
 def path_reward(g, path):

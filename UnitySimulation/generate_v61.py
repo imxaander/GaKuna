@@ -4,50 +4,10 @@ import math
 import random
 from generate_v6 import (INVENTORY, FULL, NODES, LINKS, PROJECT, SECONDS, PLANS, LEGS,
                          ROUTES, samples, encode, transitions, check_split)
-from sign_plans import OPTIONS
-from sign_v5 import PATHS, mask
+from sign_v61 import encode61, risks
+from sign_v5 import mask
 
 BANK = PROJECT / "Builds/sign-v61.json"
-ACTIONS = [(n, a) for n, choices in zip(NODES, OPTIONS) for a in choices if a != "STOP"]
-PATH_SET = {p for key in ACTIONS for p in PATHS[key]}
-
-
-def risks(g):
-    # Integrate present and projected heat along a simple path, with a small
-    # travel penalty. Never treat unknown evidence as zero heat.
-    costs = {}
-    for path in PATH_SET:
-        elapsed = exposure = 0.
-        for key in path:
-            e = g["edges"][key]
-            if e["uncertain"]:
-                break
-            dt = SECONDS[key]
-            elapsed += dt
-            heat = min(1., e["heat"] + min(10., elapsed) * e["rise"])
-            exposure += dt * (heat + .05 * e["penalty"])
-        else:
-            costs[path] = exposure + .03 * elapsed
-    return costs
-
-
-def encode61(frame, inventory, old=None):
-    g, x = encode(frame, inventory, old)
-    costs = risks(g)
-    # Features summarize individual paths only. There is no joint plan lookup at inference.
-    best = {key: min((costs[p] for p in PATHS[key] if p in costs), default=math.inf)
-            for key in ACTIONS}
-    values = []
-    for key in ACTIONS:
-        low = min(v for k, v in best.items() if k[0] == key[0])
-        values.append(-1. if not math.isfinite(best[key]) else 1. - 2 * math.tanh((best[key] - low) / 3))
-    scores = [g["nodes"][n]["score"] or 0 for n in NODES]
-    values.extend([scores[0]-scores[1], scores[2]-scores[4], scores[3]-(scores[2]+scores[4])/2])
-    # Replace the 14 constant edge times, retaining forecasts and change flags.
-    # Downweight repeated graph indicators relative to action-specific signals.
-    x = [v * .25 for v in x]
-    x[-42::3] = [2 * v for v in values]
-    return g, x
 
 
 def training_scores(g):

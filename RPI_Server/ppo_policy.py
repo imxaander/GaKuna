@@ -78,6 +78,9 @@ V3_SHA = "3affbb6e188b5b3dc3faffe2468b80829aa1220230c0367341a392098bc3e73e"
 V5_MODEL = MODEL.with_name("V5-41209.onnx")
 V5_SHA = "d70910b40f4a04a9441cc83e62d099490b15b737cd1079bf23bfaa2156e047a0"
 _v5_policy = None
+V61_MODEL = MODEL.with_name("V61-41209.onnx")
+V61_SHA = "553c29d28d9f873f166e6a2b1c0875e34a0368518ae2830d5a3a6bb14e331811"
+_v61_policy = None
 
 
 def load_policy(path, expected_hash):
@@ -129,7 +132,48 @@ def compare_v5(snapshot, result, inventory, profile):
     return plan
 
 
-def compare(snapshot, result, inventory=None):
+def compare_v61(snapshot, inventory, previous=None):
+    """Two-frame simulation only. Recompute history from the pinned observation."""
+    from sign_policy import infer_plan, review
+    from sign_plans import PLANS, NODES
+    from sign_v5 import mask
+    from sign_v61 import encode61, SECONDS
+    global _v61_policy
+    if _v61_policy is None:
+        _v61_policy = load_policy(V61_MODEL, V61_SHA)
+    def layout(frame):
+        return {n: inventory[n] or "thermal" in frame["nodes"].get(n, {}) for n in NODES}
+    history = None
+    if previous is not None:
+        prior, x = encode61(previous, layout(previous))
+        history = PLANS[infer_plan(_v61_policy, x, mask(prior))]
+    before = perf_counter()
+    prepared, vector = encode61(snapshot, layout(snapshot), previous)
+    index = infer_plan(_v61_policy, vector, mask(prepared), history)
+    elapsed = (perf_counter() - before) * 1000
+    plan = review(prepared, index)
+    plan.pop("selected")
+    ambient = [n for n in NODES if prepared["nodes"][n]["state"] == "ambient"]
+    plan.update(seed=41209, sha256=V61_SHA, previous=history, inference_ms=elapsed,
+                provisional=True, ambient_nodes=ambient, exact=plan["proposal"] == plan["reference"],
+                baseline=previous, edges=prepared["edges"], sensors=prepared["nodes"],
+                time_basis="14 seconds from Node 11 to exit, scaled by schematic length")
+    # Match the manuscript's exposure metric, excluding forecast penalties.
+    observed = encode61(snapshot, layout(snapshot))[0] if previous else prepared
+    for name, states in (("proposal","states"), ("reference","reference_states")):
+        travel = {}
+        for node, state in zip(NODES, plan[states]):
+            path = plan[name+"_paths"][node]
+            keys = ["|".join(sorted(pair)) for pair in zip(path, path[1:])]
+            travel[node] = dict(
+                travel_s=sum(SECONDS[k] for k in keys) if state == "exit" else None,
+                exposure_score_s=sum(SECONDS[k]*observed["edges"][k]["heat"] for k in keys)
+                if state == "exit" else None)
+        plan[name+"_travel"] = travel
+    return plan
+
+
+def compare(snapshot, result, inventory=None, previous=None):
     global _policy, _enhanced_policy, _sign_policy
     if snapshot["source"] != "simulated":
         raise ValueError("Simulation only")
@@ -165,7 +209,16 @@ def compare(snapshot, result, inventory=None):
                 _sign_policy = load_policy(V3_MODEL, V3_SHA)
             coordinated = review(result, propose(_sign_policy, result))
         v5 = compare_v5(snapshot, result, inventory, profile) if inventory is not None and V5_MODEL.is_file() else None
+        v61 = None
+        if inventory is not None and V61_MODEL.is_file():
+            current = {k:snapshot[k] for k in ("source","timestamp","nodes","segments")}
+            try:
+                v61 = compare_v61(current, inventory, previous)
+            except Exception:
+                import logging
+                logging.getLogger(__name__).exception("V6.1 simulation unavailable")
         return dict(travel_profile=profile, model_sha256=SHA, graph_version=result["graph_version"], v5=v5,
+                    v61=v61,
                     coordinated=coordinated, v3_sha256=V3_SHA if coordinated else None,
                     v2_sha256=V2_SHA if _enhanced_policy is not None else None,
                     algorithm=result["algorithm_version"], rows=rows)
