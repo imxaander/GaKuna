@@ -2268,6 +2268,15 @@ HTML_TEMPLATE = """
   .tab-btn:hover { color: var(--text); }
   .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
   .tab-panel { display: none; }
+  #tab-simulation .map-card {max-width:1320px;margin:auto}
+  #tab-simulation .sim-controls {margin:12px 0}
+  #tab-simulation label {max-width:100%}
+  #tab-simulation select {max-width:100%;padding:6px;border-radius:6px}
+  #sim-banner {font-weight:600;margin:10px 0;overflow-wrap:anywhere}
+  #sim-model .building-model-hint,#sim-model #live-routing-status,
+  #sim-model label:has(#building-live-route) {display:none}
+  #sim-model #building-model-canvas {height:clamp(360px,48vw,640px)}
+  #sim-model #route-sign-preview {display:none}
   .tab-panel.active { display: block; }
 
   /* BROADCAST */
@@ -2761,102 +2770,37 @@ HTML_TEMPLATE = """
     <button class="tab-btn" onclick="switchTab('nodes', this)"><svg class="icon"><use href="#i-cpu"/></svg>Node Information</button>
     <button class="tab-btn" onclick="switchTab('cameras', this)"><svg class="icon"><use href="#i-camera"/></svg>ESP32 Cameras</button>
     <button class="tab-btn" onclick="switchTab('thermal', this)"><svg class="icon"><use href="#i-flame"/></svg>Thermal Cameras</button>
+    <button class="tab-btn" id="sim-tab" onclick="switchTab('simulation', this)">Simulation</button>
     <button class="tab-btn" onclick="switchTab('settings', this)"><svg class="icon"><use href="#i-list"/></svg>Settings &amp; Configuration</button>
   </nav>
 
-  <!-- TAB: EVACUATION OVERVIEW -->
-  <div class="tab-panel active" id="tab-overview">
-    <div id="overview-container" class="layout-b">
-      <section class="map-card">
-        <div class="map-header">
-          <div>
-            <p class="eyebrow">BUILDING MONITORING</p>
-            <h2>Interactive 3D building model</h2>
-            <p class="selected-node-subtitle">Select a node in the model or list to inspect its live details.</p>
-          </div>
-          <button type="button" class="model-tool-btn" id="immersive-toggle" aria-pressed="false">Full screen</button>
-        </div>
-        <div class="map-header">
-          <div class="model-level-switcher" role="group" aria-label="Visible building floors">
-            <button type="button" class="model-level-btn active" aria-pressed="true" onclick="setBuildingLevel('both', this)">Both floors</button>
-            <button type="button" class="model-level-btn" aria-pressed="false" onclick="setBuildingLevel('1', this)">Floor 1</button>
-            <button type="button" class="model-level-btn" aria-pressed="false" onclick="setBuildingLevel('2', this)">Floor 2</button>
-          </div>
-        </div>
-        <div class="model-tools">
-          <button type="button" class="model-tool-btn" onclick="resetBuildingView()">Reset view</button>
-          <button type="button" class="model-tool-btn" aria-label="Zoom in" onclick="zoomBuildingModel(1.2)">+</button>
-          <button type="button" class="model-tool-btn" aria-label="Zoom out" onclick="zoomBuildingModel(0.83)">−</button>
-          <label class="model-explode-toggle">
-            <input type="checkbox" id="building-model-explode">
-            Separate floors
-          </label>
-          <label class="model-explode-toggle">
-            <input type="checkbox" id="building-model-cutaway" checked>
-            Cutaway upper floor
-          </label>
-          <label class="model-explode-toggle">
-            <input type="checkbox" id="building-model-path" checked>
-            Show paths
-          </label>
-          <button type="button" class="model-tool-btn" id="building-all-paths" aria-pressed="true">All nodes</button>
-          <label class="model-explode-toggle">
-            <input type="checkbox" id="building-live-route">
-            Live prototype route
-          </label>
-          <label class="model-explode-toggle">
-            <input type="checkbox" id="building-heatmap">
-            Estimated heatmap
-          </label>
-        </div>
-        <p class="model-path-status" id="building-path-status" role="status" aria-live="polite">Select a node to generate its schematic path to the Floor 1 exit.</p>
-        <p class="model-path-status" id="live-routing-status" role="status" aria-live="polite">Live routing and heatmap inactive.</p>
-        <p class="model-path-status" id="building-heat-legend" hidden>Normalized heat estimate: blue = lower, red = higher, gray = unknown, stripes = partial data. Schematic interpolation is not a measured temperature or fire location.</p>
-        <div class="building-model-viewport">
-          <canvas id="building-model-canvas" aria-label="Interactive isometric 3D schematic of both building floors">
-            Interactive building model. Use the node list below to select a node.
-          </canvas>
-          <div class="building-model-hint">Drag to orbit · scroll to zoom · Shift+drag to pan · click a node for details</div>
-        </div>
-        <p class="model-path-status" id="building-sign-source">Model signs show device reports.</p>
-        <p class="model-path-status" id="route-sign-preview" hidden></p>
-        <section class="overview-summary" aria-label="Monitoring summary" aria-live="polite">
-          <div class="overview-stat">
-            <div class="overview-stat-label">Hottest live thermal area</div>
-            <div class="overview-stat-value" id="summary-hotspot-value">No live thermal data</div>
-            <div class="overview-stat-detail" id="summary-hotspot-detail">MLX90640 hotspot · thresholds not configured</div>
-          </div>
-          <div class="overview-stat">
-            <div class="overview-stat-label">Node connectivity</div>
-            <div class="overview-stat-value" id="summary-health-value">Checking nodes…</div>
-            <div class="overview-stat-detail" id="summary-health-detail">Stale readings are not treated as live.</div>
-          </div>
-          <div class="overview-stat">
-            <div class="overview-stat-label">Reported blocked areas</div>
-            <div class="overview-stat-value" id="summary-blocked-value">--</div>
-            <div class="overview-stat-detail" id="summary-blocked-detail">From configured node/camera sensors.</div>
-          </div>
-        </section>
-        <details class="simulation-panel" id="baseline-panel" hidden>
-          <summary>Live temperature baseline · laptop</summary>
-          <p>Five installed nodes · every 5 seconds for 30 minutes. Keep the laptop awake and server running. Only live sensor reports are recorded.</p>
-          <label>Session <input id="base-label" value="morning" maxlength="40"></label>
-          <button type="button" id="base-start">Start session</button>
-          <button type="button" id="base-stop" disabled>Stop early</button>
-          <p id="base-status"></p>
-          <label>Reference at <select id="base-node">
-            {% for id, point in building_graph.points.items() if point.sensor %}
-            <option value="{{ id }}">Node {{ id[-2:] }}</option>
-            {% endfor %}
-          </select></label>
-          <label>Air °C <input type="number" id="base-value" step="any" min="-40" max="80"></label>
-          <label>RH % (optional) <input type="number" id="base-rh" step="any" min="0" max="100"></label>
-          <button type="button" id="base-pair" disabled>Save reference pair</button>
-          <p id="base-feedback" role="status"></p>
-          <label>Saved sessions <select id="base-files" style="max-width:100%"></select></label>
-          <a id="base-download" hidden>Download CSV</a>
-        </details>
-        <details class="simulation-panel">
+  <div class="tab-panel" id="tab-simulation">
+    <section class="map-card">
+      <p class="eyebrow">SIMULATION ONLY / NO DEVICE COMMANDS</p>
+      <h2>Evacuation simulation</h2>
+      <div class="model-tools sim-controls">
+        <label>Scenario <select id="sim-quick">
+          <option value="">Custom inputs</option>
+          {% for demo in demos %}<option value="{{ loop.index0 }}">{{ loop.index }}. {{ demo.name }}</option>{% endfor %}
+        </select></label>
+        <label>Map algorithm <select id="sim-algorithm">
+          <option value="graph">Hazard-aware graph</option>
+          <option value="ppo">PPO V1</option><option value="v2">PPO V2</option>
+          <option value="raw">PPO V3B raw proposal</option>
+          <option value="checked">V3B with verification</option>
+        </select></label>
+        <label>Start <select id="sim-start">
+          <option value="">All nodes</option>
+          {% for n in ['11','12','21','22','23'] %}<option value="node_{{ n }}">Node {{ n }}</option>{% endfor %}
+        </select></label>
+        <button class="model-tool-btn" onclick="captureAngle()">Rear view</button>
+        <button class="model-tool-btn" id="sim-png" onclick="saveSimulationImage()" disabled>Save PNG</button>
+      </div>
+      <p class="model-path-status">V1 and V2 show independent starts. Dashed paths show uncertain or incomplete routes. V1 and V2 withhold uncertain arrows. V3B raw shows the proposed signs even when rejected. Checked mode identifies reference substitutions.</p>
+      <p id="sim-banner" role="status"></p>
+      <div id="sim-model"></div>
+      <div id="sim-controls">
+        <details class="simulation-panel" open>
           <summary>Simulated hazard routing</summary>
           <p>Display-only simulation overrides live route and heatmap inputs while enabled. Values are not live readings and do not control signs or audio.
             Segment states are assumptions, not verified safety information.</p>
@@ -2864,7 +2808,7 @@ HTML_TEMPLATE = """
           <label><input id="simulation-enabled" type="checkbox"> Enable simulated route overlay</label>
           <details>
             <summary>PPO vs. hazard-aware routing</summary>
-            <p>100k checkpoints · simulation only. V2 prevents revisits. A path can still lead to a dead end. No device commands. The map remains hazard-aware.</p>
+            <p>100k checkpoints · simulation only. V2 prevents revisits. A path can still lead to a dead end. No device commands. Select the map algorithm above. Recordings replay the hazard-aware graph. Export comparison JSON for PPO results.</p>
             <button type="button" id="ppo-run" disabled>Compare five starts</button>
             <button type="button" id="ppo-export" disabled>Export comparison JSON</button>
             <div id="ppo-results" aria-live="polite" style="overflow:auto"></div>
@@ -2970,12 +2914,109 @@ HTML_TEMPLATE = """
             </details>
           </details>
         </details>
+      </div>
+    </section>
+  </div>
+  <!-- TAB: EVACUATION OVERVIEW -->
+  <div class="tab-panel active" id="tab-overview">
+    <div id="overview-container" class="layout-b">
+      <section class="map-card">
+        <div class="map-header">
+          <div>
+            <p class="eyebrow">BUILDING MONITORING</p>
+            <h2>Interactive 3D building model</h2>
+            <p class="selected-node-subtitle">Select a node in the model or list to inspect its live details.</p>
+          </div>
+          <button type="button" class="model-tool-btn" id="immersive-toggle" aria-pressed="false">Full screen</button>
+        </div>
+        <div id="overview-model"><div id="shared-model">
+        <div class="map-header">
+          <div class="model-level-switcher" role="group" aria-label="Visible building floors">
+            <button type="button" class="model-level-btn active" aria-pressed="true" onclick="setBuildingLevel('both', this)">Both floors</button>
+            <button type="button" class="model-level-btn" aria-pressed="false" onclick="setBuildingLevel('1', this)">Floor 1</button>
+            <button type="button" class="model-level-btn" aria-pressed="false" onclick="setBuildingLevel('2', this)">Floor 2</button>
+          </div>
+        </div>
+        <div class="model-tools">
+          <button type="button" class="model-tool-btn" onclick="resetBuildingView()">Reset view</button>
+          <button type="button" class="model-tool-btn" aria-label="Zoom in" onclick="zoomBuildingModel(1.2)">+</button>
+          <button type="button" class="model-tool-btn" aria-label="Zoom out" onclick="zoomBuildingModel(0.83)">−</button>
+          <label class="model-explode-toggle">
+            <input type="checkbox" id="building-model-explode">
+            Separate floors
+          </label>
+          <label class="model-explode-toggle">
+            <input type="checkbox" id="building-model-cutaway" checked>
+            Cutaway upper floor
+          </label>
+          <label class="model-explode-toggle">
+            <input type="checkbox" id="building-model-path" checked>
+            Show paths
+          </label>
+          <button type="button" class="model-tool-btn" id="building-all-paths" aria-pressed="true">All nodes</button>
+          <label class="model-explode-toggle">
+            <input type="checkbox" id="building-live-route">
+            Live prototype route
+          </label>
+          <label class="model-explode-toggle">
+            <input type="checkbox" id="building-heatmap">
+            Estimated heatmap
+          </label>
+        </div>
+        <p class="model-path-status" id="building-path-status" role="status" aria-live="polite">Select a node to generate its schematic path to the Floor 1 exit.</p>
+        <p class="model-path-status" id="live-routing-status" role="status" aria-live="polite">Live routing and heatmap inactive.</p>
+        <p class="model-path-status" id="building-heat-legend" hidden>Normalized heat estimate: blue = lower, red = higher, gray = unknown, stripes = partial data. Schematic interpolation is not a measured temperature or fire location.</p>
+        <div class="building-model-viewport">
+          <canvas id="building-model-canvas" aria-label="Interactive isometric 3D schematic of both building floors">
+            Interactive building model. Use the node list below to select a node.
+          </canvas>
+          <div class="building-model-hint">Drag to orbit · scroll to zoom · Shift+drag to pan · click a node for details</div>
+        </div>
+        <p class="model-path-status" id="building-sign-source">Model signs show device reports.</p>
+        <p class="model-path-status" id="route-sign-preview" hidden></p>
+        </div></div>
+        <section class="overview-summary" aria-label="Monitoring summary" aria-live="polite">
+          <div class="overview-stat">
+            <div class="overview-stat-label">Hottest live thermal area</div>
+            <div class="overview-stat-value" id="summary-hotspot-value">No live thermal data</div>
+            <div class="overview-stat-detail" id="summary-hotspot-detail">MLX90640 hotspot · thresholds not configured</div>
+          </div>
+          <div class="overview-stat">
+            <div class="overview-stat-label">Node connectivity</div>
+            <div class="overview-stat-value" id="summary-health-value">Checking nodes…</div>
+            <div class="overview-stat-detail" id="summary-health-detail">Stale readings are not treated as live.</div>
+          </div>
+          <div class="overview-stat">
+            <div class="overview-stat-label">Reported blocked areas</div>
+            <div class="overview-stat-value" id="summary-blocked-value">--</div>
+            <div class="overview-stat-detail" id="summary-blocked-detail">From configured node/camera sensors.</div>
+          </div>
+        </section>
+        <details class="simulation-panel" id="baseline-panel" hidden>
+          <summary>Live temperature baseline · laptop</summary>
+          <p>Five installed nodes · every 5 seconds for 30 minutes. Keep the laptop awake and server running. Only live sensor reports are recorded.</p>
+          <label>Session <input id="base-label" value="morning" maxlength="40"></label>
+          <button type="button" id="base-start">Start session</button>
+          <button type="button" id="base-stop" disabled>Stop early</button>
+          <p id="base-status"></p>
+          <label>Reference at <select id="base-node">
+            {% for id, point in building_graph.points.items() if point.sensor %}
+            <option value="{{ id }}">Node {{ id[-2:] }}</option>
+            {% endfor %}
+          </select></label>
+          <label>Air °C <input type="number" id="base-value" step="any" min="-40" max="80"></label>
+          <label>RH % (optional) <input type="number" id="base-rh" step="any" min="0" max="100"></label>
+          <button type="button" id="base-pair" disabled>Save reference pair</button>
+          <p id="base-feedback" role="status"></p>
+          <label>Saved sessions <select id="base-files" style="max-width:100%"></select></label>
+          <a id="base-download" hidden>Download CSV</a>
+        </details>
         <section class="priority-panel" aria-label="Priority monitoring alerts">
           <p class="eyebrow">PRIORITY QUEUE</p>
           <h2>Monitoring alerts</h2>
           <div id="priority-alerts" aria-live="polite">Waiting for node data.</div>
         </section>
-        <p class="map-note">Paths are prototype visualizations, not validated evacuation guidance. The normal view does not automatically reroute around reported blocks; simulated routing uses only the assumptions entered above.</p>
+        <p class="map-note">Paths are prototype visualizations, not validated evacuation guidance. The normal view does not automatically reroute around reported blocks; the Simulation tab uses synthetic inputs.</p>
         <details class="map-2d-details">
           <summary>View original 2D floor plans</summary>
           <div class="map-2d-content">
@@ -3426,7 +3467,80 @@ HTML_TEMPLATE = """
   // ── TABS ───────────────────────────────────
   let previewTab = 'overview';
 
+  const simEnabled = document.getElementById('simulation-enabled');
+  const simStart = document.getElementById('sim-start');
+  const simBanner = document.getElementById('sim-banner');
+  const simPng = document.getElementById('sim-png');
+  let savedView;
+  simStart.onchange = () => {
+    buildingRouteNodeId = simStart.value || null;
+    renderBuildingModel();
+  };
+
+  function captureAngle() {
+    Object.assign(buildingView, {yaw: Math.PI - 0.10, elevation: 0.34, zoom: 1,
+      panX:0, panY:0, exploded:true, cutaway:true, showPath:true});
+    for (const key of ['explode','cutaway','path']) document.getElementById('building-model-'+key).checked = true;
+    setBuildingLevel('both',document.querySelector('.model-level-btn'));
+  }
+
+  function simulationCaption() {
+    const data = prototypeSimulation.result();
+    const model = prototypeSimulation.model();
+    const independent = ['PPO V1','PPO V2'].includes(model);
+    const preset = document.getElementById('unity-preset');
+    const scenario = prototypeSimulation.replaying() ? 'Replay' : preset.selectedOptions[0].textContent;
+    const heading = [scenario, model, model.includes('raw') && data?.rejected ? 'REJECTED' : '', independent ? 'Independent starts' : '', data?.fallback ? 'REFERENCE FALLBACK' : '',
+      buildingRouteNodeId ? 'Node '+buildingRouteNodeId.slice(-2) : 'All starts'].filter(Boolean).join(' | ');
+    return [heading, Object.entries(data?.routes || {}).map(([id,r]) => {
+      const state = r.action || buildingSignState(id,true,r) || 'withheld';
+      return id.slice(-2)+' '+state+' ('+(r.outcome || r.status)+(r.outcome==='exit' && r.uncertain_edges ? ', uncertain' : '')+')';
+    }).join('   ')];
+  }
+
+  function saveSimulationImage() {
+    if (previewTab !== 'simulation' || !prototypeSimulation.enabled() || !prototypeSimulation.result()) return;
+    const src = document.getElementById('building-model-canvas');
+    const out = document.createElement('canvas');
+    out.width = Math.max(1400,src.width);
+    out.height = Math.round(src.height*out.width/src.width)+132;
+    const ctx = out.getContext('2d');
+    ctx.fillStyle='#101924';ctx.fillRect(0,0,out.width,out.height);
+    ctx.drawImage(src,0,84,out.width,out.height-132);
+    const [heading,states] = simulationCaption();
+    ctx.fillStyle='#9cdff6';ctx.font='bold 20px sans-serif';
+    ctx.fillText('GaKuna  /  SIMULATION ONLY  /  '+heading,24,32,out.width-48);
+    ctx.fillStyle='#ffffff';ctx.fillText(states,24,67,out.width-48);
+    ctx.font='18px sans-serif';
+    ctx.fillText(document.getElementById('building-path-status').textContent,24,out.height-18,out.width-48);
+    const link = document.createElement('a');
+    link.download='GaKuna-'+prototypeSimulation.model().replaceAll(' ','-')+'-'+(buildingRouteNodeId || 'all')+'-'+Date.now()+'.png';
+    link.href=out.toDataURL();link.click();
+  }
+
   function switchTab(name, btn) {
+    if (previewTab === name && name==='simulation') return;
+    if (previewTab !== name && (name==='simulation' || previewTab==='simulation')) {
+      const entering = name==='simulation';
+      if (!entering && prototypeSimulation.locked()) {
+        simBanner.textContent='Finish recording or exit replay before leaving Simulation.';
+        simBanner.scrollIntoView();return;
+      }
+      if (entering) {
+        savedView={...buildingView, start:buildingRouteNodeId};
+        buildingRouteNodeId=simStart.value || null;
+      } else {
+        if (simEnabled.checked) simEnabled.click();
+        document.getElementById('shared-model').hidden=false;
+        const {start,...view}=savedView;
+        Object.assign(buildingView,view);
+        buildingRouteNodeId=start;
+        for (const [key,value] of Object.entries({explode:view.exploded,cutaway:view.cutaway,path:view.showPath}))
+          document.getElementById('building-model-'+key).checked=value;
+        setBuildingLevel(view.level,Array.from(document.querySelectorAll('.model-level-btn'))[['both','1','2'].indexOf(view.level)]);
+      }
+      document.getElementById(entering?'sim-model':'overview-model').append(document.getElementById('shared-model'));
+    }
     // Hidden MJPEG streams can exhaust the browser's per-host connections.
     if (previewTab !== name) {
       previewTab = name;
@@ -3446,6 +3560,10 @@ HTML_TEMPLATE = """
     document.getElementById('primary-navigation').classList.remove('open');
     document.getElementById('mobile-menu').setAttribute('aria-expanded', 'false');
     if (name !== 'overview') setImmersive(false);
+    if (name==='simulation') {
+      if (!simEnabled.checked && !simEnabled.disabled) simEnabled.click();
+      captureAngle();
+    }
     if (name === 'overview') window.requestAnimationFrame(renderBuildingModel);
   }
 
@@ -3745,6 +3863,7 @@ HTML_TEMPLATE = """
 
   function drawBuildingStairBadge(context, point, direction, color) {
     const center = projectBuildingPoint(point.x, point.y, point.z, point.layout);
+    if (prototypeSimulation.enabled()) center.y -= 27;
     const text = `${direction} · STAIRS`;
     context.save();
     context.font = '700 9px "Rethink Sans", sans-serif';
@@ -3772,6 +3891,7 @@ HTML_TEMPLATE = """
 
   function buildingSignState(id, simulation, route) {
     if (simulation) {
+      if (route?.action) return route.action === 'DOWN' ? 'CROSS' : route.action;
       if (route?.status === 'no_route') return 'STOP';
       if (route?.status === 'provisional') return null;
       return SIGN_PREVIEW_MAP[id]?.[route?.points[1]]?.arrow || null;
@@ -3786,8 +3906,8 @@ HTML_TEMPLATE = """
     const rightY = -frontX;
     const floor = buildingFloorBase(position.floor);
     const centerZ = floor + 0.87;
-    const halfWidth = 0.76;
-    const halfHeight = 0.22;
+    const halfWidth = prototypeSimulation.enabled() ? 1.04 : 0.76;
+    const halfHeight = prototypeSimulation.enabled() ? 0.29 : 0.22;
     const halfDepth = 0.08;
     const project = (across, depth, up) => projectBuildingPoint(
       position.x + across * rightX + depth * frontX,
@@ -3865,10 +3985,10 @@ HTML_TEMPLATE = """
     const simulation = prototypeSimulation.enabled();
     const live = liveRouteControl.checked;
     const result = simulation ? prototypeSimulation.result() : live ? prototypeLive.result() : null;
-    const source = simulation ? (prototypeSimulation.replaying() ? 'RECORDED REPLAY' : 'SIMULATION')
+    const source = simulation ? prototypeSimulation.model()
       : live ? 'LIVE PROTOTYPE' : 'SCHEMATIC';
     if ((simulation || live) && !result) {
-      status.textContent = `${source} · ${simulation ? prototypeSimulation.message() : prototypeLive.message()}`;
+      status.textContent = `${source} · ${simulation ? prototypeSimulation.messageForMap() : prototypeLive.message()}`;
       return;
     }
 
@@ -3883,17 +4003,19 @@ HTML_TEMPLATE = """
         id: pointId, ...BUILDING_ROUTE_POINTS[pointId]
       })) : shortestBuildingRoute(id);
       if (!route.length) return;
-      routesShown++;
+      if (!computed?.outcome || computed.outcome === 'exit' || computed.outcome === 'unverified') routesShown++;
       const routeState = result
-        ? { kind: computed.status === 'provisional' ? 'unknown' : 'clear',
+        ? { kind: computed.status === 'prototype' ? 'clear' : 'unknown',
             message: `${computed.uncertain_edges} uncertain segments` }
         : buildingRouteStatus(route);
-      selectedMessage = routeState.message;
+      const outcome = computed?.outcome === 'stop' && route.length > 1
+        ? 'STOP after '+(route.length-1)+' moves (incomplete trace)' : computed?.outcome;
+      selectedMessage = [outcome,routeState.message].filter(Boolean).join(' | ');
       for (let index = 1; index < route.length; index++) {
         const from = route[index - 1];
         const to = route[index];
         const key = [from.id, to.id].sort().join('|');
-        const kind = result && !buildingRouteNodeId
+        const kind = result && !buildingRouteNodeId && !computed.outcome
           ? (result.edges[key].uncertain ? 'unknown' : 'clear') : routeState.kind;
         const existing = segments.get(key);
         if (!existing || severity[kind] > severity[existing.kind]) {
@@ -3902,7 +4024,7 @@ HTML_TEMPLATE = """
       }
     });
     const summary = buildingRouteNodeId
-      ? (routesShown ? selectedMessage : 'No route for the selected node')
+      ? (selectedMessage || 'No route for the selected node')
       : `All nodes · ${routesShown}/${ids.length} paths`;
     status.textContent = `${source} · ${summary} · Prototype paths, not verified guidance.`;
 
@@ -4115,12 +4237,12 @@ HTML_TEMPLATE = """
     Object.entries(BUILDING_NODE_POSITIONS).forEach(([id, position]) => {
       if (position.floor !== floor) return;
       const node = overviewNodes[id];
-      const freshness = nodeFreshness(node);
+      const freshness = prototypeSimulation.enabled() ? 'simulation' : nodeFreshness(node);
       const cameraBlocked = overviewCameras.some(camera =>
         camera.node_id === id && cameraFreshness(camera) === 'online' && camera.blocked
       );
       const blocked = freshness === 'online' && ((node && node.blocked) || cameraBlocked);
-      const kind = blocked ? 'blocked' :
+      const kind = freshness === 'simulation' ? 'node' : blocked ? 'blocked' :
         freshness === 'online' ? 'node' :
         freshness === 'stale' ? 'stale' : 'offline';
       const labelX = position.x < BUILDING_WIDTH / 2 ? position.x + 1.1 :
@@ -4128,7 +4250,7 @@ HTML_TEMPLATE = """
       addBuildingPrism(boxes, position.x - 0.17, position.x + 0.17,
         position.y - 0.17, position.y + 0.17, base + 0.08, base + 0.48, kind);
       labels.push({
-        text: `Node ${id.slice(-2)} · ${blocked ? 'BLOCKED' : freshness.toUpperCase()}`,
+        text: prototypeSimulation.enabled() ? 'Node '+id.slice(-2) : `Node ${id.slice(-2)} · ${blocked ? 'BLOCKED' : freshness.toUpperCase()}`,
         x: labelX,
         y: position.y,
         z: base + 0.64,
@@ -4355,7 +4477,7 @@ HTML_TEMPLATE = """
   function renderSignPreview() {
     const panel = document.getElementById('route-sign-preview');
     const estimate = activeRouteEstimate();
-    const route = estimate?.routes[selectedNodeId];
+    const route = previewTab==='simulation' ? null : estimate?.routes[selectedNodeId];
     panel.hidden = !route;
     if (!route) return;
     const prefix = 'Preview only · ' + selectedNodeId.replace('_', ' ') + ' · ';
@@ -4363,6 +4485,14 @@ HTML_TEMPLATE = """
   }
 
   function renderBuildingModel() {
+    if (previewTab === 'simulation') {
+      const active=prototypeSimulation.enabled();
+      document.getElementById('shared-model').hidden=!active;
+      simPng.disabled=!active || !prototypeSimulation.result();
+      simBanner.textContent=!active ? 'Simulation inactive. Hardware control must be off.' :
+        simPng.disabled ? prototypeSimulation.messageForMap() : simulationCaption().join(' / ');
+      if (!active) return;
+    } else document.getElementById('shared-model').hidden=false;
     renderBuildingNodeList();
     renderSignPreview();
     document.getElementById('building-all-paths').setAttribute('aria-pressed', String(!buildingRouteNodeId));
@@ -4444,7 +4574,7 @@ HTML_TEMPLATE = """
         context.lineWidth = 2;
         context.stroke();
       }
-      if (!buildingRouteNodeId || id === buildingRouteNodeId) {
+      if (simulation || !buildingRouteNodeId || id === buildingRouteNodeId) {
         const route = simulatedRoutes?.[id];
         drawBuildingNodeSign(context, position, buildingSignState(id, simulation, route),
           route?.status === 'provisional', layout);
@@ -4485,6 +4615,7 @@ HTML_TEMPLATE = """
   }
 
   function selectOverviewNode(nodeId) {
+    if (previewTab==='simulation') {simStart.value=nodeId;simStart.onchange();return;}
     stopOverviewStreams();
     selectedNodeId = nodeId;
     buildingRouteNodeId = nodeId;
@@ -4493,6 +4624,7 @@ HTML_TEMPLATE = """
   }
 
   function showAllBuildingPaths() {
+    if (previewTab==='simulation') {simStart.value='';simStart.onchange();return;}
     buildingRouteNodeId = null;
     renderSelectedNodeControls();
     renderBuildingModel();

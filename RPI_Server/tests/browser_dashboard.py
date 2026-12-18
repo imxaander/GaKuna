@@ -140,7 +140,7 @@ def run():
         page.goto("http://dashboard.test/")
         page.set_default_timeout(5000)
         if importlib.util.find_spec("onnx"):
-            page.get_by_text("Simulated hazard routing", exact=True).click()
+            page.locator("#sim-tab").click()
             page.locator("#simulation-enabled").check()
             demos = json.loads(page.locator("#unity-demos").text_content())
             assert len(demos) == 6
@@ -159,6 +159,63 @@ def run():
                 assert actual == expected, demo["name"]
             page.locator("#reset-profile").click()
             expect(page.locator("[data-air-only]:checked")).to_have_count(4)
+            page.locator("#unity-preset").select_option("0")
+            page.locator("#sim-start").select_option("node_21")
+            with page.expect_response("**/api/prototype/ppo-comparison") as response:
+                page.locator("#sim-algorithm").select_option("v2")
+            payload = response.value.json()
+            for mode in ("v2", "ppo", "raw", "checked"):
+                page.locator("#sim-algorithm").select_option(mode)
+                expect(page.locator("#sim-png")).to_be_enabled()
+                shown = page.evaluate("prototypeSimulation.result().routes.node_21")
+                if mode in ("v2", "ppo"):
+                    assert shown["points"] == payload["rows"]["node_21"][mode]["points"]
+                else:
+                    plan = payload["coordinated"]
+                    assert shown["action"] == plan["proposal" if mode == "raw" else "selected"][2]
+                if mode == "v2":
+                    with page.expect_download() as image:
+                        page.locator("#sim-png").click()
+                    assert image.value.suggested_filename.endswith(".png")
+                if mode == "checked" and not plan["accepted"]:
+                    expect(page.locator("#sim-banner")).to_contain_text("REFERENCE FALLBACK")
+            if os.environ.get("GAKUNA_CAPTURE_DIR"):
+                folder = Path(os.environ["GAKUNA_CAPTURE_DIR"])
+                folder.mkdir(exist_ok=True)
+                for index, start in enumerate([21, 21, 21, 23, 22, 21]):
+                    page.locator("#sim-start").select_option(f"node_{start}")
+                    with page.expect_response("**/api/prototype/ppo-comparison") as response:
+                        page.locator("#sim-quick").select_option(str(index))
+                    assert response.value.ok
+                    for mode in ("v2", "raw", "checked", "graph"):
+                        page.locator("#sim-algorithm").select_option(mode)
+                        expect(page.locator("#sim-png")).to_be_enabled()
+                        with page.expect_download() as image:
+                            page.locator("#sim-png").click()
+                        image.value.save_as(folder / f"preset-{index+1}-{mode}.png")
+                    page.locator("#sim-algorithm").select_option("v2")
+            for width in [390, 1024, 1440]:
+                page.set_viewport_size({"width": width, "height": 920})
+                expect(page.locator("#sim-model canvas")).to_be_visible()
+                assert page.locator("#sim-model canvas").bounding_box()["width"] <= width
+            # Switching cases restores the graph, camera coverage and pictured start.
+            for number, start, status, stair in [
+                ("14", "21", "provisional", "left"), ("13", "21", "provisional", "mid"),
+                ("06", "21", "no_route", None), ("07", "23", "prototype", "left"),
+                ("10", "22", "prototype", "left"), ("11", "23", "prototype", "left"),
+            ]:
+                page.locator("#sim-quick").select_option("case-" + number)
+                expect(page.locator("#sim-algorithm")).to_have_value("graph")
+                expect(page.locator("#sim-start")).to_have_value("node_" + start)
+                page.wait_for_function("prototypeSimulation.result() !== null")
+                route = page.evaluate("prototypeSimulation.result().routes")["node_" + start]
+                assert route["status"] == status
+                if stair:
+                    assert f"floor2_{stair}_stairs" in route["points"]
+                else:
+                    assert not route["points"]
+            page.locator("#sim-algorithm").select_option("graph")
+            page.locator("#reset-profile").click()
             page.locator("#map-report").check()
             page.wait_for_function("reportHits.length > 0")
             hit = page.evaluate("reportHits[0]")
@@ -180,6 +237,11 @@ def run():
                 page.locator("#ppo-export").click()
             report = json.loads(download.value.path().read_bytes())
             assert len(report["rows"]) == 5
+            assert report["travel_profile"]["hall_mps"] > 0
+            expect(page.locator("#ppo-results")).to_contain_text("Single traveler")
+            path = report["rows"]["node_11"]["graph"]
+            assert path["travel_s"] > 0
+            assert path["heat_time_fraction"] < 1 and path["exposure_score_s"] is None
             assert "thermal" not in report["snapshot"]["nodes"]["node_11"]
             assert report["ambient_comparison"]["ambient_nodes"] == ["node_11","node_12","node_21","node_22"]
             assert report["ambient_comparison"]["provisional"]
@@ -195,7 +257,7 @@ def run():
             expect(page.locator("#ppo-results .individual-start")).to_have_count(5)
             page.locator("#simulation-enabled").uncheck()
             expect(page.locator("#ppo-results")).to_be_empty()
-            page.get_by_text("Simulated hazard routing", exact=True).click()
+            page.locator(".tab-btn").first.click()
             assert not page.evaluate("window.sent.length")
         expect(page.locator("#selected-test-toggle")).to_have_count(0)
         expect(page.locator("#selected-auto")).to_be_disabled()

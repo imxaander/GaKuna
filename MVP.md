@@ -20,7 +20,7 @@ The package contains no real database, field records or firmware. A fresh extrac
 ## Operator check
 
 1. Confirm the hardware switch starts off. Review Settings for five fresh nodes, five current air readings and a current Node 23 thermal report. Investigate missing inputs before starting the experiment. The other four nodes use ambient readings only.
-2. With hardware off, open Simulated hazard routing. Use the inventory defaults and set all 14 links clear for the baseline. Compare five starts and export JSON. Expect provisional ambient routes only. The strict reference withholds all directions with the installed profile. The V3 pilot repeated one fixed plan on its 40-case evaluation. Never present a substituted plan as a successful PPO prediction.
+2. With hardware off, open the Simulation tab. Use the inventory defaults and set all 14 links clear for the baseline. Compare five starts and export JSON. Expect provisional ambient routes only. The strict reference withholds all directions with the installed profile. The V3 pilot repeated one fixed plan on its 40-case evaluation. Never present a substituted plan as a successful PPO prediction.
 3. Leave simulation and replay before supervised testing. Use one controlling browser tab. Enable hardware only with observers at the signs. Firmware must report protocol 3, disarmed STOP and fresh telemetry. Confirm each armed count and each reported sign. Without verified passage information Auto requests STOP. PPO, synthetic markers and ambient candidate routes cannot send hardware commands.
 4. For each node, check a manual command against the physical sign and audible prompt. Record the request, firmware report, observed response and any difference. Return to Auto and confirm the expected STOP. Do not interpret the shared red indicator as a verified stair cue.
 5. In a controlled test, interrupt one connection. Verify the device watchdog response in person, confirm the other four remain connected and confirm the returning node stays disarmed. Check the device before switching hardware off and on. This affects all five nodes. An acknowledgment is not proof of light or sound.
@@ -29,6 +29,16 @@ The package contains no real database, field records or firmware. A fresh extrac
 ## Open release checks
 
 The laptop run still needs confirmation with the five installed boards, including concurrent campus Wi-Fi, actual watchdog timing, LED and audio behavior, and measured response delays. The hardware switch is fleet-wide. No operational deployment or real-hazard recognition is claimed. Camera recognition work remains paused. Do not set marker or camera-region configuration variables for this demonstration.
+
+## Simulation tab and capture
+
+For the v4 review, open Simulation with hardware off. In Scenario, scroll past the six Unity presets to Validation. Selecting Case 01 through Case 16 restores its synthetic inputs, pictured start and Hazard-aware graph. Rear view restores the printed angle. To compare PPO, select the policy after loading the case. Cases 12 through 16 inject reports without using a camera. Amber dashed paths are tentative and must not be followed as evacuation instructions.
+
+With hardware off, select Simulation. Choose a scenario, algorithm and start. Rear view restores both floors and faces the signs. Save PNG includes the selected model, preset, outcomes and fallback status. Custom inputs are identified as custom. Export comparison JSON for exact inputs and policy paths.
+
+V1 and V2 show separate rollouts from each start. Selecting a node isolates its trace while the signs show the five independent start decisions. Dashed traces are uncertain or incomplete. STOP can follow several attempted moves. V3B raw displays the five proposed actions even on a rejected plan. V3B with verification displays the reference plan when substituted. The graph view shows deterministic routing. No model selection changes a physical sign.
+
+Recordings retain the graph results. Finish recording or exit replay before switching tabs. Leaving Simulation disables its overlay. For offline capture tests, set GAKUNA_CAPTURE_DIR to an empty output folder before running RPI_Server/tests/browser_dashboard.py with the packaged checkpoints and browser test dependencies.
 
 ## Manual reports in simulation
 
@@ -48,6 +58,16 @@ Exit code 0 means all five nodes reported protocol 3, system on, disarmed STOP, 
 
 ## Unity scenarios
 
-Open Simulated hazard routing, enable the simulated overlay and select a Unity scenario. The six choices match the numbered shortcuts in the VisualTraining scene. Both read UnitySimulation/Assets/Resources/DemoEpisodes.json. Each app runs independently. Use Heuristic in Unity to compare with the dashboard map.
+Open Simulation and select a scenario. The six choices match the numbered shortcuts in the VisualTraining scene. Both read UnitySimulation/Assets/Resources/DemoEpisodes.json. Each app runs independently. Use Heuristic in Unity to compare with the dashboard map.
 
 All five nodes have synthetic thermal readings in these scenarios. Case 4 hides the obstacle from the router. Case 5 keeps the six-second thermal delay until you edit that reading. Restore installed sensor defaults returns to four ambient-only nodes, Node 23 thermal and unknown segments. No device settings change.
+
+## Single-traveler timing and exposure
+
+Enable the simulated overlay, select a Unity scenario and click Compare five starts. Export comparison JSON to retain the individual paths and travel_profile used. The rollout duration in milliseconds measures software computation only.
+
+The default illustrative profile assigns one meter per schematic unit, 1 m/s on halls and 0.5 m/s between floors. These are test inputs. The default vertical stair link is a placeholder for a walked stair distance. For field-based estimates, replace every lengths_m entry in RPI_Server/travel_profile.json with the corresponding measured walking distance in meters including stair flights and landings. Set hall_mps and stairs_mps from documented distance and duration trials, then set basis to field_inputs. Keep the source measurements with the experiment. The next comparison reads the file again.
+
+Each completed route sums distance divided by speed per link. Unknown passage makes the estimate conditional. Stops, loops and blocked attempts receive no exit time. Exposure in score-seconds sums the normalized edge heat times link duration only when all links have complete heat inputs. The heat_time_fraction measures coverage by time. A zero exposure with full coverage differs from a missing value. This fixed-snapshot proxy excludes crowd effects, reaction delays and changes during traversal. It measures neither physiological injury nor whole-building evacuation.
+
+From the source repository run python UnitySimulation/evaluate_travel.py to regenerate UnitySimulation/Artifacts/v2-travel.csv and its profile. Archive any previous run first. The batch uses synthetic ground truth heat and obstructions. The dashboard uses observed simulated inputs. Identify matched successful starts with full coverage before comparing exposure. Scoring does not modify PPO training or physical output.

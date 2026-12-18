@@ -23,10 +23,39 @@ const GakunaSimulation = (() => {
     const download = document.getElementById('ppo-export');
     const panel = document.getElementById('ppo-results');
     let report = null;
+    const algorithm = document.getElementById('sim-algorithm');
+    let comparisonState = '';
+    function selectedResult() {
+      const mode = algorithm.value;
+      if (!result || replay || mode === 'graph') return result;
+      if (!report) return null;
+      const routes = {};
+      const joint = mode === 'raw' || mode === 'checked';
+      const plan = report.coordinated;
+      const fallback = mode === 'checked' && !plan?.accepted;
+      for (const [id, pair] of Object.entries(report.rows)) {
+        if (joint && !plan || !joint && !pair[mode]) return null;
+        const index = plan?.nodes.indexOf(id);
+        const points = joint ? (fallback ? plan.reference_paths : plan.proposal_paths)[id] : pair[mode].points;
+        const outcome = joint ? (fallback ? plan.reference_states : plan.states)[index] : pair[mode].outcome;
+        const uncertain = points.slice(1).filter((b, i) =>
+          result.edges[[points[i], b].sort().join('|')].uncertain).length;
+        const status = outcome === 'exit' && !uncertain ? 'prototype' :
+          outcome === 'stop' ? 'no_route' : 'provisional';
+        routes[id] = {points, outcome, status, uncertain_edges:uncertain,
+          action: joint ? (fallback ? plan.reference : plan.proposal)[index] : null};
+      }
+      return {...result, routes, fallback, rejected: joint && !plan.accepted};
+    }
+    algorithm.onchange = () => {
+      if (latest && !report && !compare.disabled && algorithm.value !== 'graph') compare.click();
+      onChange();
+    };
 
     function resetComparison() {
       compare.disabled = download.disabled = true;
       report = null;
+      comparisonState = '';
       panel.replaceChildren();
     }
 
@@ -43,6 +72,8 @@ const GakunaSimulation = (() => {
       const frame = latest;
       if (!frame) return;
       resetComparison();
+      comparisonState = 'Computing PPO...';
+      onChange();
       panel.textContent = 'Running PPO…';
       try {
         const response = await fetch('/api/prototype/ppo-comparison', {
@@ -51,7 +82,11 @@ const GakunaSimulation = (() => {
         const data = await response.json();
         if (latest !== frame) return;
         if (!response.ok) throw new Error(data.error);
-        panel.textContent = 'Length in model units · heat is distance-weighted over covered links only. Timing includes the full PPO rollout.';
+        const profile = data.travel_profile;
+        panel.textContent = (profile.basis === 'illustrative' ? 'Illustrative distances and speeds. ' : 'Field inputs. ') +
+          'Single traveler, hall ' + profile.hall_mps + ' m/s, stairs ' + profile.stairs_mps +
+          ' m/s. Conditional times assume unknown links are open. Exposure requires full heat coverage. ' +
+          'Rollout measures computation only.';
         const plan = data.coordinated;
         const ambientPlan = data.ambient_comparison;
         if (ambientPlan) {
@@ -92,20 +127,24 @@ const GakunaSimulation = (() => {
               panel.append(line);
               continue;
             }
-            line.textContent = label + ' · ' + r.outcome + ' · ' + r.uncertain + ' uncertain links' +
-              (r.rollout_ms == null ? '' : ' · ' + r.rollout_ms.toFixed(1) + ' ms') +
-              ' · length ' + r.length.toFixed(2) + ' · heat ' + (r.heat?.toFixed(2) ?? '—') +
-              ' (coverage ' + r.coverage.toFixed(2) + ')';
+            const travel = r.travel_s == null ? 'no completed route' :
+              r.travel_status + ' travel ' + r.travel_s.toFixed(2) + ' s | exposure ' +
+              (r.exposure_score_s == null ? 'unavailable' : r.exposure_score_s.toFixed(2) + ' score-s') +
+              ' | heat coverage ' + (100 * r.heat_time_fraction).toFixed(1) + '%';
+            line.textContent = label + ' | ' + r.outcome + ' | ' + travel +
+              ' | length ' + r.length.toFixed(2) + ' model units | ' + r.uncertain + ' uncertain links' +
+              (r.rollout_ms == null ? '' : ' | rollout ' + r.rollout_ms.toFixed(1) + ' ms');
             line.append(document.createElement('br'), r.points.join(' → ').replaceAll('_', ' '));
             panel.append(line);
           }
         }
         report = {snapshot:frame.snapshot, ...data};
+        comparisonState = 'Checkpoint unavailable';
         download.disabled = false;
       } catch (error) {
-        if (latest === frame) panel.textContent = error.message;
+        if (latest === frame) comparisonState = panel.textContent = error.message;
       } finally {
-        if (latest === frame) compare.disabled = false;
+        if (latest === frame) { compare.disabled = false; onChange(); }
       }
     };
     let message = 'Simulation disabled.';
@@ -147,6 +186,9 @@ const GakunaSimulation = (() => {
       exportLink.hidden = !recordings.value;
       if (recordings.value) exportLink.href = `/api/prototype/recordings/${recordings.value}?download=1`;
       replaySnapshot.hidden = !replay;
+      algorithm.disabled = !!replay || !enabled.checked;
+      quick.disabled = inputs.disabled;
+      quick.value = preset.value;
     }
 
     function update(messageText) {
@@ -172,9 +214,67 @@ const GakunaSimulation = (() => {
     const demos = JSON.parse(document.getElementById('unity-demos').textContent);
     const preset = document.getElementById('unity-preset');
     const note = document.getElementById('preset-note');
-    function loadDemo(demo) {
+    const quick = document.getElementById('sim-quick');
+    const left = 'floor1_left_stairs|floor2_left_stairs';
+    const middle = 'floor1_mid_stairs|floor2_mid_stairs';
+    const right = 'floor1_right_stairs|floor2_right_stairs';
+    // Each case resets every input. Temperature pairs are air and surface in Celsius.
+    const validationCases = [
+      {name:'All passages open', start:21},
+      {name:'Hot left side', start:21, temps:{11:[45,80],21:[45,80]}},
+      {name:'Left stairs blocked', start:21, links:{[left]:'blocked'}},
+      {name:'Left stairs unknown', start:21, links:{[left]:'unknown'}},
+      {name:'Missing surface reading', start:22, temps:{22:[25,null]}},
+      {name:'Exit blocked', start:21, links:{'floor1_exit|floor1_hall_mid':'blocked'}},
+      {name:'Only left stairs open', start:23, links:{[middle]:'blocked',[right]:'blocked'}},
+      {name:'Right approach unknown', start:23, links:{'floor2_right_stairs|node_23':'unknown'}},
+      {name:'Heat and missing data', start:23, temps:{12:[40,64],23:[34,null]}},
+      {name:'Middle stairs blocked', start:22, links:{[middle]:'blocked'}},
+      {name:'Heat and limited access', start:23, temps:{11:[35,60],21:[39,65]}, links:{[middle]:'unknown',[right]:'blocked'}},
+      {name:'Clear report', start:21, camera:'CLEAR'},
+      {name:'Blockage report', start:21, camera:'BLOCKAGE'},
+      {name:'Fire report', start:21, camera:'FIRE'},
+      {name:'Conflicting reports', start:21, camera:'CLEAR,BLOCKAGE'},
+      {name:'Expired blockage', start:21, camera:'stale'}
+    ];
+    for (const select of [quick, preset]) {
+      const group = document.createElement('optgroup');
+      group.label = 'Validation (resets to graph)';
+      validationCases.forEach(({name}, i) => {
+        const number = String(i+1).padStart(2,'0');
+        group.append(new Option('Case '+number+' - '+name, 'case-'+number));
+      });
+      select.append(group);
+    }
+    function loadValidation(test) {
+      const start = document.getElementById('sim-start');
+      algorithm.value = 'graph';
+      start.value = 'node_'+test.start;
+      start.dispatchEvent(new Event('change'));
+      const timestamp = Date.now()/1000;
+      const nodes = {}, segments = {};
+      inputs.querySelectorAll('[data-sim-node]').forEach(field => {
+        const id = field.dataset.simNode;
+        const [air,thermal] = test.temps?.[id.slice(-2)] ?? [25,30];
+        nodes[id] = {air:{value:air,timestamp}, thermal:{value:thermal,timestamp}};
+      });
+      inputs.querySelectorAll('[data-sim-segment]').forEach(field => {
+        const key = field.dataset.simSegment;
+        segments[key] = test.links?.[key] ?? 'clear';
+      });
+      inputs.querySelectorAll('[data-sim-camera]').forEach((row,i) => {
+        row.querySelector('[data-sim-camera-segment]').value = i===0 && test.camera ? left : '';
+        row.querySelector('[data-sim-camera-observation]').value = i===0 && test.camera ? test.camera : 'unknown';
+      });
+      loadDemo({snapshot:{timestamp,nodes,segments}}, Boolean(test.camera));
+    }
+    quick.onchange = () => {
+      preset.value = quick.value;
+      preset.dispatchEvent(new Event('change'));
+    };
+    function loadDemo(demo, useCameras = false) {
       const state = demo?.snapshot;
-      cameraMode.checked = false;
+      cameraMode.checked = useCameras;
       mapReport.checked = false;
       for (const edge of Object.keys(reports)) delete reports[edge];
       inputs.querySelectorAll('[data-air-only]').forEach(box => {
@@ -191,7 +291,8 @@ const GakunaSimulation = (() => {
       schedule();
     }
     preset.addEventListener('change', () => {
-      if (preset.value !== '') loadDemo(demos[preset.value]);
+      if (preset.value.startsWith('case-')) loadValidation(validationCases[Number(preset.value.slice(5))-1]);
+      else if (preset.value !== '') loadDemo(demos[preset.value]);
       else schedule();
     });
     document.getElementById('reset-profile').addEventListener('click', () => {
@@ -263,6 +364,7 @@ const GakunaSimulation = (() => {
         result = data;
         latest = { snapshot: captured, revision: currentRevision };
         compare.disabled = false;
+        if (algorithm.value !== 'graph') compare.click();
         if (recording && currentRevision !== recording.lastRevision) {
           recordFrame(recording, captured, capturedAt, currentRevision);
         }
@@ -290,7 +392,8 @@ const GakunaSimulation = (() => {
         .filter(field => field.value && Number(field.dataset.age) > 0)
         .map(field => field.dataset.simNode + ' ' + field.dataset.simSource + ' is ' + field.dataset.age + ' s old.');
       if (demos.length) note.textContent = [
-        preset.value === '' ? 'Custom simulation.' : 'Unity simulation with five synthetic thermal sensors.',
+        preset.value.startsWith('case-') ? 'Validation case with synthetic readings.' :
+          preset.value === '' ? 'Custom simulation.' : 'Unity simulation with five synthetic thermal sensors.',
         preset.value === '3' ? 'Right stairs are unknown to the router.' : '',
         ...aged
       ].filter(Boolean).join(' ');
@@ -494,7 +597,10 @@ const GakunaSimulation = (() => {
       },
       reporting: () => enabled.checked && mapReport.checked && !cameraMode.checked && !hardwareLock && !busy && !replay,
       replaying: () => !!replay,
-      result: () => result,
+      locked: () => busy || !!recording || !!replay,
+      result: selectedResult,
+      model: () => replay ? 'Recorded graph' : algorithm.selectedOptions[0].textContent,
+      messageForMap: () => comparisonState || message,
       message: () => message
     };
   }
