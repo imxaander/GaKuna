@@ -1,0 +1,82 @@
+{
+  "seed": 41210,
+  "hashes": {
+    "V5-41210.onnx": "11c1e9ae876bd3b39d4d2e26f7fdb034795c74b75626587b71d930ba5ff3f9e1",
+    "V61-41210.onnx": "0bf6bbc1e41d1be09b87eea594cebbf303b5721cb712a0b3ae04f4cbd52fa24a",
+    "v5-pairs.json": "67509f438ea05171fe178cfa70b7fd8b52692ea325b40754d7186435844dcb8a",
+    "sign-v61.json": "1258c77afc5d2e6e07771406df208c5fe6c6dd38b448c1506e71d62d42849148"
+  },
+  "pairs": {
+    "full": {
+      "V5": {
+        "exit": 436,
+        "reference_exits": 436,
+        "matched": 436,
+        "seconds": 12147.134779980735,
+        "heat_seconds": 2193.006619558324,
+        "heat_changes": 20,
+        "plan_changes": 20,
+        "exact_heat_pairs": 19,
+        "stop": 64
+      },
+      "V61": {
+        "exit": 464,
+        "reference_exits": 464,
+        "matched": 436,
+        "seconds": 11561.91824423923,
+        "heat_seconds": 2097.533514013952,
+        "heat_changes": 20,
+        "plan_changes": 19,
+        "exact_heat_pairs": 0,
+        "stop": 36
+      }
+    },
+    "installed": {
+      "V5": {
+        "exit": 436,
+        "reference_exits": 436,
+        "matched": 436,
+        "seconds": 12274.780937178684,
+        "heat_seconds": 2670.2159411117104,
+        "heat_changes": 19,
+        "plan_changes": 19,
+        "exact_heat_pairs": 19,
+        "stop": 64
+      },
+      "V61": {
+        "exit": 458,
+        "reference_exits": 458,
+        "matched": 436,
+        "seconds": 11747.154333968738,
+        "heat_seconds": 2452.2696789736124,
+        "heat_changes": 18,
+        "plan_changes": 16,
+        "exact_heat_pairs": 0,
+        "stop": 42
+      }
+    }
+  },
+  "dynamic": {
+    "V5": {
+      "blocked": 6,
+      "incomplete": 3,
+      "exit": 59,
+      "cycle": 2,
+      "reachable": 65,
+      "affected": 10,
+      "rerouted": 4,
+      "unsigned": 6,
+      "median_update_ms": 8.85395
+    },
+    "V61": {
+      "blocked": 5,
+      "incomplete": 2,
+      "exit": 63,
+      "reachable": 65,
+      "affected": 8,
+      "rerouted": 6,
+      "unsigned": 5,
+      "median_update_ms": 13.83475
+    }
+  }
+}

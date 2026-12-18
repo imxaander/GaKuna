@@ -1,0 +1,114 @@
+{
+  "model": "0bf6bbc1e41d1be09b87eea594cebbf303b5721cb712a0b3ae04f4cbd52fa24a",
+  "bank": "086582b44972f640da9ce9d2ff83ec89007ddccc8a8dc0f1985c4d94a4196959",
+  "summary": {
+    "full": {
+      "normal": {
+        "off": 100
+      },
+      "operational": {
+        "exit": 670,
+        "reachable": 674,
+        "correct_stop": 65,
+        "blocked": 9,
+        "incomplete": 6,
+        "completion": 0.9940652818991098,
+        "target_met": true
+      },
+      "degraded": {
+        "correct_stop": 23,
+        "exit": 96,
+        "reachable": 127,
+        "withheld": 31,
+        "completion": 0.7559055118110236
+      }
+    },
+    "installed": {
+      "normal": {
+        "off": 100
+      },
+      "operational": {
+        "exit": 670,
+        "reachable": 674,
+        "correct_stop": 65,
+        "blocked": 9,
+        "incomplete": 6,
+        "completion": 0.9940652818991098,
+        "target_met": true
+      },
+      "degraded": {
+        "correct_stop": 23,
+        "exit": 96,
+        "reachable": 127,
+        "withheld": 31,
+        "completion": 0.7559055118110236
+      }
+    }
+  },
+  "categories": {
+    "full": {
+      "normal": {
+        "off": 100,
+        "reachable": 0
+      },
+      "fire": {
+        "exit": 200,
+        "reachable": 200
+      },
+      "earthquake": {
+        "correct_stop": 28,
+        "reachable": 172,
+        "exit": 172
+      },
+      "combined": {
+        "correct_stop": 37,
+        "reachable": 163,
+        "exit": 163
+      },
+      "dynamic": {
+        "exit": 135,
+        "reachable": 139,
+        "blocked": 9,
+        "incomplete": 6
+      },
+      "degraded": {
+        "correct_stop": 23,
+        "reachable": 127,
+        "exit": 96,
+        "withheld": 31
+      }
+    },
+    "installed": {
+      "normal": {
+        "off": 100,
+        "reachable": 0
+      },
+      "fire": {
+        "exit": 200,
+        "reachable": 200
+      },
+      "earthquake": {
+        "correct_stop": 28,
+        "reachable": 172,
+        "exit": 172
+      },
+      "combined": {
+        "correct_stop": 37,
+        "reachable": 163,
+        "exit": 163
+      },
+      "dynamic": {
+        "exit": 135,
+        "reachable": 139,
+        "blocked": 9,
+        "incomplete": 6
+      },
+      "degraded": {
+        "correct_stop": 23,
+        "reachable": 127,
+        "exit": 96,
+        "withheld": 31
+      }
+    }
+  }
+}
