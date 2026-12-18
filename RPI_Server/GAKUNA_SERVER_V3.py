@@ -26,6 +26,7 @@ import numpy as np
 from flask import Flask, render_template_string, jsonify, request, Response
 from flask_socketio import SocketIO, emit
 import scenario_recording
+import verified_control
 import baseline
 from printed_markers import load_camera_regions, load_recognizer, map_camera_observations, reference_config
 from sign_preview import load_sign_map
@@ -232,6 +233,8 @@ NODE_SOCKET_TIMEOUT_SECONDS = 15
 CAMERA_STATUS_INTERVAL_SECONDS = 1
 VALID_COMMANDS = ("LEFT", "RIGHT", "STOP", "OFF")
 hardware_enabled = False
+hardware_mode = "graph"
+hardware_model = None
 hardware_lock = threading.RLock()
 SOUND_TRACKS      = {
     1: "Go left",
@@ -487,6 +490,7 @@ class NodeState:
         self.current_sign = "STOP"
         self.sign_seq = self.sound_seq = 0
         self.sign_ack = self.sound_ack = 0
+        self.sign_sent_at = self.sign_ack_ms = None
         self.sign_pending_since = None
         self.decision = "Waiting for hardware"
         self.destination = None
@@ -575,6 +579,8 @@ class NodeState:
             if not self.write_control(f"SET:{seq}:{command}"):
                 return False
             self.sign_seq = seq
+            self.sign_sent_at = time.perf_counter()
+            self.sign_ack_ms = None
             self.current_sign = command
             if self.sign_pending_since is None:
                 self.sign_pending_since = time.monotonic()
@@ -653,6 +659,8 @@ class NodeState:
             if valid:
                 self.sign_ack, self.sound_ack = sign_ack, sound_ack
                 if sign_ack == self.sign_seq and sign == self.current_sign:
+                    if self.sign_sent_at is not None and self.sign_ack_ms is None:
+                        self.sign_ack_ms = (time.perf_counter() - self.sign_sent_at) * 1000
                     self.sign_pending_since = None
                 elif self.test_mode == "active" and self.sign_pending_since is None:
                     self.sign_pending_since = time.monotonic()
@@ -711,17 +719,71 @@ def automatic_output(node, estimate):
     return entry["arrow"], "Live routing", next_point
 
 
+def verified_estimate(estimate, fleet):
+    unavailable = set(THERMAL_INSTALLED)
+    previous = {}
+    for node in fleet:
+        with node.lock:
+            if node.ready() and not node.override and not node.blocked and node.id in SIGN_PREVIEW_MAP:
+                unavailable.discard(node.id)
+                if (node.sign_seq and node.sign_ack == node.sign_seq and
+                        node.current_sign == node.reported_sign and node.reported_sign != "OFF"):
+                    previous[node.id] = "DOWN" if node.reported_sign == "CROSS" else node.reported_sign
+    history = tuple(previous[n] for n in sorted(THERMAL_INSTALLED)) if previous.keys() >= THERMAL_INSTALLED.keys() else None
+    return verified_control.decide(hardware_model, estimate, unavailable, history)
+
+
+def verified_output(node, current, event, by_id):
+    if not current or not event.get("paths"):
+        return "STOP", "V5 unavailable or expired", None
+    sign, reason, next_point = automatic_output(node, current)
+    source = event["source"]
+    if sign == "STOP":
+        if node.blocked:
+            reason = "Blockage reported"
+        elif node.id in event["excluded"]:
+            reason = "Board unavailable at decision time"
+        elif current["routes"][node.id]["status"] == "no_route":
+            reason = "No verified path"
+        return sign, source + " / " + reason, None
+    # A direction is withheld until each downstream board has acknowledged
+    # the intended path. A manual sign is never used to complete an auto path.
+    for point in event["paths"][node.id]:
+        if point not in THERMAL_INSTALLED:
+            continue
+        other = by_id.get(point)
+        if not other:
+            return "STOP", "Missing downstream sign", None
+        with other.lock:
+            action = event["selected"][event["nodes"].index(point)]
+            intended = "CROSS" if action == "DOWN" else action
+            mapped = automatic_output(other, current)[0]
+            if mapped != intended or not other.ready() or other.override or other.blocked:
+                return "STOP", "Unverified sign mapping or board", None
+            if point != node.id and not (other.sign_seq and other.sign_ack == other.sign_seq
+                    and other.reported_sign == other.current_sign == intended):
+                return "STOP", "Awaiting " + point + " acknowledgment", None
+    return sign, source, next_point
+
+
 def control_cycle(*, arm=False):
     with hardware_lock:
         if not system_enabled or not hardware_enabled:
             return
         fleet = node_snapshot()
+        by_id = {n.id: n for n in fleet}
+        use_v5 = hardware_mode == "v5"
+        expires = 0
+        event = {"source": "STOP", "timestamp": time.time(), "fallback": "Live estimate unavailable"}
         try:
             estimate = live_route_estimate()
-            expires = time.monotonic() + estimate["valid_for_seconds"]
+            expires = time.perf_counter() + estimate["valid_for_seconds"]
+            if use_v5:
+                estimate, event = verified_estimate(estimate, fleet)
         except Exception as error:
             print(f"[CONTROL] Live estimate failed: {error}")
             estimate = None
+        event["boards"] = {}
         for node in fleet:
             with node.lock:
                 if node.test_mode == "disabled":
@@ -730,10 +792,24 @@ def control_cycle(*, arm=False):
                 else:
                     node.test_heartbeat()
                     if node.ready() and not node.override:
-                        current = estimate if estimate and time.monotonic() < expires else None
-                        sign, node.decision, node.destination = automatic_output(node, current)
+                        current = estimate if estimate and time.perf_counter() < expires else None
+                        if use_v5:
+                            sign, node.decision, node.destination = verified_output(node, current, event, by_id)
+                            if time.perf_counter() >= expires:
+                                sign, node.decision, node.destination = "STOP", "V5 estimate expired", None
+                        else:
+                            sign, node.decision, node.destination = automatic_output(node, current)
                         node.send_command(sign, automatic=True)
+                if use_v5:
+                    event["boards"][node.id] = dict(mode=node.test_mode, override=node.override,
+                        decision=node.decision, requested=node.current_sign, reported=node.reported_sign,
+                        sequence=node.sign_seq, ack=node.sign_ack, ack_ms=node.sign_ack_ms)
             socketio.emit("node_update", node.to_dict())
+        if use_v5:
+            try:
+                verified_control.record(DATABASE_PATH, event)
+            except (sqlite3.Error, ValueError, TypeError):
+                app.logger.exception("V5 cycle could not be recorded")
 
 
 def supervised_heartbeat_worker():
@@ -1530,6 +1606,7 @@ def index():
         sound_tracks=SOUND_TRACKS,
         sign_preview_map=SIGN_PREVIEW_MAP,
         hardware_enabled=hardware_enabled,
+        hardware_mode=hardware_mode,
         system_enabled=system_enabled,
         floor_map_nodes=FLOOR_MAP_NODES,
         alert_thresholds=ALERT_THRESHOLDS,
@@ -1699,7 +1776,8 @@ def live_route_estimate():
             if node.connected:
                 if node.temperature is not None and node.temperature_last_epoch is not None:
                     data["air"] = {"value": node.temperature, "timestamp": node.temperature_last_epoch}
-                if node.route_thermal is not None and node.route_thermal_last_epoch is not None:
+                if (node.route_thermal is not None and node.route_thermal_last_epoch is not None
+                        and (hardware_mode != "v5" or THERMAL_INSTALLED.get(node.id) is True)):
                     data["thermal"] = {"value": node.route_thermal, "timestamp": node.route_thermal_last_epoch}
         readings[node.id] = data
     observations = live_marker_observations()
@@ -1892,7 +1970,7 @@ def sync_camera_power(cam):
 
 @app.route("/api/system-power", methods=["GET", "POST"])
 def system_power():
-    global system_enabled, system_generation, hardware_enabled
+    global system_enabled, system_generation, hardware_enabled, hardware_mode, hardware_model
     with hardware_lock:
         if request.method == "GET":
             return jsonify(enabled=system_enabled)
@@ -1905,7 +1983,8 @@ def system_power():
             return jsonify(enabled=system_enabled)
         system_enabled = system_setting(data["enabled"])
         hardware_enabled = False
-        socketio.emit("hardware_control", {"enabled": False, "unconfirmed": []})
+        hardware_mode, hardware_model = "graph", None
+        socketio.emit("hardware_control", {"enabled": False, "mode": "graph", "unconfirmed": []})
         system_generation += 1
         for node in node_snapshot():
             with node.lock:
@@ -2086,12 +2165,20 @@ def api_command():
             return jsonify({"error": "Hardware control is disabled or node is unavailable"}), 409
         return jsonify({"status": "sent", "sent": True})
 
+@app.get('/api/hardware-control/v5-log')
+def v5_history():
+    response = jsonify(verified_control.history(DATABASE_PATH))
+    response.headers["Content-Disposition"] = "attachment; filename=gakuna-v5-cycles.json"
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.route('/api/hardware-control', methods=['GET', 'POST'])
 def hardware_control():
-    global hardware_enabled
+    global hardware_enabled, hardware_mode, hardware_model
     with hardware_lock:
         if request.method == "GET":
-            return jsonify(enabled=hardware_enabled)
+            return jsonify(enabled=hardware_enabled, mode=hardware_mode)
         data = request.get_json(silent=True)
         if not isinstance(data, dict) or type(data.get("enabled")) is not bool:
             return jsonify(error="Expected boolean enabled"), 400
@@ -2100,6 +2187,21 @@ def hardware_control():
         if data["enabled"] and not system_enabled:
             return jsonify(error="Turn the main system on first"), 409
         newly_enabled = data["enabled"] and not hardware_enabled
+        if data["enabled"]:
+            requested = data.get("mode", hardware_mode if hardware_enabled else "graph")
+            if requested not in ("graph", "v5") or set(data) - {"enabled", "mode"}:
+                return jsonify(error="Expected hardware mode graph or v5 only"), 400
+            if hardware_enabled and requested != hardware_mode:
+                return jsonify(error="Disable hardware before changing the routing mode"), 409
+            if newly_enabled and requested == "v5":
+                try:
+                    hardware_model = verified_control.load_model()
+                except Exception:
+                    app.logger.exception("V5 hardware preflight failed")
+                    return jsonify(error="V5 unavailable. Check the checkpoint and ONNX installation."), 503
+            hardware_mode = requested
+        else:
+            hardware_mode, hardware_model = "graph", None
         hardware_enabled = data["enabled"]
         failed = []
         if hardware_enabled:
@@ -2109,7 +2211,7 @@ def hardware_control():
                 if node.set_test_mode(False):
                     failed.append(node.id)
                 socketio.emit("node_update", node.to_dict())
-        status = {"enabled": hardware_enabled, "unconfirmed": failed}
+        status = {"enabled": hardware_enabled, "mode": hardware_mode, "unconfirmed": failed}
         socketio.emit("hardware_control", status)
         return jsonify(status)
 
@@ -2171,7 +2273,7 @@ def clear_override():
 @socketio.on('connect')
 def on_connect():
     emit("system_power", {"enabled": system_enabled})
-    emit("hardware_control", {"enabled": hardware_enabled})
+    emit("hardware_control", {"enabled": hardware_enabled, "mode": hardware_mode})
     for node in node_snapshot():
         emit('node_update', node.to_dict())
     for cam in camera_snapshot():
