@@ -27,9 +27,15 @@ def decide(version, model, frame, old, history, installed):
     if version == "V5":
         g = graph(frame, installed)
         index = predict(model, g, history)
-    else:
-        g, vector = encode(frame, INVENTORY if installed else FULL, old)
+    elif version in ("V6", "V61"):
+        encoder = encode
+        if version == "V61":
+            from generate_v61 import encode61
+            encoder = encode61
+        g, vector = encoder(frame, INVENTORY if installed else FULL, old)
         index = infer_plan(model, vector, mask(g), history)
+    else:
+        raise ValueError(version)
     return g, index
 
 
@@ -98,12 +104,13 @@ def static_pairs(models):
     return totals
 
 
-def evaluate(seed):
+def evaluate(seed, version="V6"):
     if digest(TEST) != FROZEN:
         raise ValueError("Development pairs changed")
-    files = {v: ART / f"{v}-{seed}.onnx" for v in ("V5", "V6")}
+    files = {v: ART / f"{v}-{seed}.onnx" for v in ("V5", version)}
+    bank = BANK if version == "V6" else BANK.with_name("sign-v61.json")
     models = {v: policy(path) for v, path in files.items()}
-    summary = dict(seed=seed, hashes={p.name: digest(p) for p in [*files.values(), TEST, BANK]},
+    summary = dict(seed=seed, hashes={p.name: digest(p) for p in [*files.values(), TEST, bank]},
                    pairs=static_pairs(models), dynamic={})
     baseline = json.loads((ART / f"v5-{seed}-comparison.json").read_bytes())
     if baseline["hashes"][files["V5"].name] != summary["hashes"][files["V5"].name]:
@@ -121,14 +128,15 @@ def evaluate(seed):
             stats[k] = sum(r[k] for r in subset)
         stats["median_update_ms"] = statistics.median({r["closure"]: r["update_ms"] for r in subset}.values())
         summary["dynamic"][v] = stats
-    with (ART / f"v6-{seed}-dynamic.csv").open("w", newline="") as f:
+    with (ART / f"{version.lower()}-{seed}-dynamic.csv").open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=rows[0], lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
-    (ART / f"v6-{seed}-comparison.json").write_text(json.dumps(summary, indent=2) + "\n")
+    (ART / f"{version.lower()}-{seed}-comparison.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(seed, summary["dynamic"])
 
 
 if __name__ == "__main__":
     for seed in sys.argv[1:]:
-        evaluate(int(seed))
+        if seed != "--v61":
+            evaluate(int(seed), "V61" if "--v61" in sys.argv else "V6")
