@@ -164,12 +164,18 @@ def run():
             with page.expect_response("**/api/prototype/ppo-comparison") as response:
                 page.locator("#sim-algorithm").select_option("v2")
             payload = response.value.json()
-            for mode in ("v2", "ppo", "raw", "checked"):
+            for mode in ("v2", "ppo", "raw", "checked", "v5", "v5ref"):
                 page.locator("#sim-algorithm").select_option(mode)
                 expect(page.locator("#sim-png")).to_be_enabled()
                 shown = page.evaluate("prototypeSimulation.result().routes.node_21")
                 if mode in ("v2", "ppo"):
                     assert shown["points"] == payload["rows"]["node_21"][mode]["points"]
+                elif mode in ("v5", "v5ref"):
+                    plan = payload["v5"]
+                    key = "proposal" if mode == "v5" else "reference"
+                    assert shown["action"] == plan[key][2]
+                    assert shown["points"] == plan[key + "_paths"]["node_21"]
+                    expect(page.locator("#v5-summary table tr")).to_have_count(4)
                 else:
                     plan = payload["coordinated"]
                     assert shown["action"] == plan["proposal" if mode == "raw" else "selected"][2]
@@ -179,6 +185,16 @@ def run():
                     assert image.value.suggested_filename.endswith(".png")
                 if mode == "checked" and not plan["accepted"]:
                     expect(page.locator("#sim-banner")).to_contain_text("REFERENCE FALLBACK")
+            page.locator("#sim-algorithm").select_option("v5")
+            with page.expect_response("**/api/prototype/ppo-comparison") as response:
+                page.locator("#sim-inventory").click()
+            plan = response.value.json()["v5"]
+            assert plan["provisional"] and plan["states"] == ["exit"] * 5
+            expect(page.locator("#sim-banner")).to_contain_text("PROVISIONAL DHT22")
+            expect(page.locator("#v5-summary")).to_contain_text("11, 12, 21, 22")
+            with page.expect_download() as image:
+                page.locator("#sim-png").click()
+            assert "PPO-V5" in image.value.suggested_filename
             if os.environ.get("GAKUNA_CAPTURE_DIR"):
                 folder = Path(os.environ["GAKUNA_CAPTURE_DIR"])
                 folder.mkdir(exist_ok=True)
@@ -187,7 +203,7 @@ def run():
                     with page.expect_response("**/api/prototype/ppo-comparison") as response:
                         page.locator("#sim-quick").select_option(str(index))
                     assert response.value.ok
-                    for mode in ("v2", "raw", "checked", "graph"):
+                    for mode in ("v5", "v5ref", "v2", "raw", "checked", "graph"):
                         page.locator("#sim-algorithm").select_option(mode)
                         expect(page.locator("#sim-png")).to_be_enabled()
                         with page.expect_download() as image:
@@ -237,6 +253,7 @@ def run():
                 page.locator("#ppo-export").click()
             report = json.loads(download.value.path().read_bytes())
             assert len(report["rows"]) == 5
+            assert report["v5"]["seed"] == 41209 and report["v5"]["provisional"]
             assert report["travel_profile"]["hall_mps"] > 0
             expect(page.locator("#ppo-results")).to_contain_text("Single traveler")
             path = report["rows"]["node_11"]["graph"]

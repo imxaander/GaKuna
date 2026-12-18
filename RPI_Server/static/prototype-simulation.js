@@ -1,6 +1,6 @@
 /* Display-only simulated routing; this module never sends device commands. */
 const GakunaSimulation = (() => {
-  function create(graph, onChange) {
+  function create(graph, onChange, graphSign) {
     const enabled = document.getElementById('simulation-enabled');
     const inputs = document.getElementById('simulation-inputs');
     const status = document.getElementById('simulation-status');
@@ -24,30 +24,64 @@ const GakunaSimulation = (() => {
     const panel = document.getElementById('ppo-results');
     let report = null;
     const algorithm = document.getElementById('sim-algorithm');
+    const summary = document.getElementById('v5-summary');
+    function showComparison() {
+      const plan = report?.v5;
+      summary.hidden = !plan || !['v5','v5ref','graph'].includes(algorithm.value);
+      summary.replaceChildren();
+      if (summary.hidden) return;
+      const note = document.createElement('p');
+      note.textContent = 'V5 · seed ' + plan.seed + ' · ' +
+        (plan.exact ? 'All actions match the sign reference.' :
+          plan.accepted ? 'Exit and STOP outcomes match. Directions differ.' :
+            'Rejected by the sign reference. V5 shows its original proposal.') +
+        (plan.provisional ? ' Provisional DHT22 fallback at nodes ' +
+          plan.ambient_nodes.map(id => id.slice(-2)).join(', ') + '. Surface heat unknown.' : '');
+      const table = document.createElement('table');
+      table.setAttribute('aria-label','Simulated directions by starting node');
+      function row(label, values, header=false) {
+        const tr = table.insertRow();
+        [label, ...values].forEach((value,i) => {
+          const cell = document.createElement(header || !i ? 'th' : 'td');
+          cell.textContent = value;
+          if (i && label === 'PPO V5' && value !== plan.reference[i-1]) cell.className = 'different';
+          tr.append(cell);
+        });
+      }
+      row('Node',plan.nodes.map(id => id.slice(-2)),true);
+      row('PPO V5',plan.proposal);
+      row('Sign reference',plan.reference);
+      row('Graph preview',plan.nodes.map(id => graphSign(id,result.routes[id]) || 'Withheld'));
+      summary.append(note,table);
+    }
     let comparisonState = '';
     function selectedResult() {
       const mode = algorithm.value;
       if (!result || replay || mode === 'graph') return result;
       if (!report) return null;
       const routes = {};
-      const joint = mode === 'raw' || mode === 'checked';
-      const plan = report.coordinated;
+      const v5 = mode === 'v5' || mode === 'v5ref';
+      const joint = v5 || mode === 'raw' || mode === 'checked';
+      const plan = v5 ? report.v5 : report.coordinated;
       const fallback = mode === 'checked' && !plan?.accepted;
+      const reference = fallback || mode === 'v5ref';
       for (const [id, pair] of Object.entries(report.rows)) {
         if (joint && !plan || !joint && !pair[mode]) return null;
         const index = plan?.nodes.indexOf(id);
-        const points = joint ? (fallback ? plan.reference_paths : plan.proposal_paths)[id] : pair[mode].points;
-        const outcome = joint ? (fallback ? plan.reference_states : plan.states)[index] : pair[mode].outcome;
+        const points = joint ? (reference ? plan.reference_paths : plan.proposal_paths)[id] : pair[mode].points;
+        const outcome = joint ? (reference ? plan.reference_states : plan.states)[index] : pair[mode].outcome;
         const uncertain = points.slice(1).filter((b, i) =>
           result.edges[[points[i], b].sort().join('|')].uncertain).length;
         const status = outcome === 'exit' && !uncertain ? 'prototype' :
           outcome === 'stop' ? 'no_route' : 'provisional';
         routes[id] = {points, outcome, status, uncertain_edges:uncertain,
-          action: joint ? (fallback ? plan.reference : plan.proposal)[index] : null};
+          action: joint ? (reference ? plan.reference : plan.proposal)[index] : null};
       }
-      return {...result, routes, fallback, rejected: joint && !plan.accepted};
+      return {...result, routes, fallback, ambient:v5 && plan.provisional,
+        rejected:joint && !reference && !plan.accepted};
     }
     algorithm.onchange = () => {
+      showComparison();
       if (latest && !report && !compare.disabled && algorithm.value !== 'graph') compare.click();
       onChange();
     };
@@ -55,6 +89,7 @@ const GakunaSimulation = (() => {
     function resetComparison() {
       compare.disabled = download.disabled = true;
       report = null;
+      showComparison();
       comparisonState = '';
       panel.replaceChildren();
     }
@@ -139,6 +174,7 @@ const GakunaSimulation = (() => {
           }
         }
         report = {snapshot:frame.snapshot, ...data};
+        showComparison();
         comparisonState = 'Checkpoint unavailable';
         download.disabled = false;
       } catch (error) {
@@ -188,6 +224,7 @@ const GakunaSimulation = (() => {
       replaySnapshot.hidden = !replay;
       algorithm.disabled = !!replay || !enabled.checked;
       quick.disabled = inputs.disabled;
+      inventory.disabled = inputs.disabled;
       quick.value = preset.value;
     }
 
@@ -215,6 +252,14 @@ const GakunaSimulation = (() => {
     const preset = document.getElementById('unity-preset');
     const note = document.getElementById('preset-note');
     const quick = document.getElementById('sim-quick');
+    const inventory = document.getElementById('sim-inventory');
+    inventory.onclick = () => {
+      inputs.querySelectorAll('[data-air-only]').forEach(box => {
+        box.checked = box.defaultChecked;
+      });
+      preset.value = '';
+      schedule();
+    };
     const left = 'floor1_left_stairs|floor2_left_stairs';
     const middle = 'floor1_mid_stairs|floor2_mid_stairs';
     const right = 'floor1_right_stairs|floor2_right_stairs';

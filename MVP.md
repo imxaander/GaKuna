@@ -32,6 +32,26 @@ The laptop run still needs confirmation with the five installed boards, includin
 
 ## Simulation tab and capture
 
+For a V5 comparison, select **Simulation**, load a scenario, then choose **PPO V5**.
+Validation presets restore the graph when loaded. The table compares the five
+proposed actions with the deterministic sign reference and the independent
+graph preview. Select **V5 deterministic reference** to inspect its paths on
+the same map. Switching views keeps the inputs unchanged. V5 displays its raw
+proposal even on disagreement. No reference action replaces a V5 prediction.
+
+**Apply installed sensors** removes synthetic thermal readings at unequipped
+nodes while keeping air temperatures and passages. The scenario becomes custom.
+With the current inventory, only Node 23 has thermal coverage. DHT22 fallback
+paths are provisional. A missing expected sensor remains uncertain. Reloading
+a preset restores its synthetic readings. These actions never control hardware.
+
+Each dashboard calculation starts independently without previous actions.
+The paired training evaluation also tests a second decision with history.
+The JSON export includes V5 seed 41209, the model hash, proposal and reference
+paths, modeled travel estimates, inference duration and provisional status.
+The laptop package requires RPI_Server/sign_v5.py and
+UnitySimulation/Artifacts/V5-41209.onnx for V5 inference.
+
 For the v4 review, open Simulation with hardware off. In Scenario, scroll past the six Unity presets to Validation. Selecting Case 01 through Case 16 restores its synthetic inputs, pictured start and Hazard-aware graph. Rear view restores the printed angle. To compare PPO, select the policy after loading the case. Cases 12 through 16 inject reports without using a camera. Amber dashed paths are tentative and must not be followed as evacuation instructions.
 
 With hardware off, select Simulation. Choose a scenario, algorithm and start. Rear view restores both floors and faces the signs. Save PNG includes the selected model, preset, outcomes and fallback status. Custom inputs are identified as custom. Export comparison JSON for exact inputs and policy paths.

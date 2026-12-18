@@ -75,6 +75,9 @@ _enhanced_policy = None
 _sign_policy = None
 V3_MODEL = MODEL.with_name("V3B-41209.onnx")
 V3_SHA = "3affbb6e188b5b3dc3faffe2468b80829aa1220230c0367341a392098bc3e73e"
+V5_MODEL = MODEL.with_name("V5-41209.onnx")
+V5_SHA = "d70910b40f4a04a9441cc83e62d099490b15b737cd1079bf23bfaa2156e047a0"
+_v5_policy = None
 
 
 def load_policy(path, expected_hash):
@@ -101,7 +104,32 @@ def metrics(points, edges):
                 coverage=coverage, uncertain=uncertain)
 
 
-def compare(snapshot, result):
+def compare_v5(snapshot, result, inventory, profile):
+    from sign_v5 import prepare, predict
+    from sign_policy import review
+    from travel import estimate
+    global _v5_policy
+    if _v5_policy is None:
+        _v5_policy = load_policy(V5_MODEL, V5_SHA)
+    prepared = prepare(snapshot, result, inventory)
+    before = perf_counter()
+    index = predict(_v5_policy, prepared)
+    duration = (perf_counter() - before) * 1000
+    plan = review(prepared, index)
+    # The V5 map always shows the raw proposal. The reference has its own view.
+    plan.pop("selected")
+    plan.update(seed=41209, sha256=V5_SHA, previous=None, inference_ms=duration,
+                provisional=prepared["provisional"], ambient_nodes=prepared["ambient_nodes"],
+                exact=plan["proposal"] == plan["reference"])
+    for name in ("proposal", "reference"):
+        plan[name + "_travel"] = {
+            node: estimate(path, result["edges"], profile)
+            for node, path in plan[name + "_paths"].items()
+        }
+    return plan
+
+
+def compare(snapshot, result, inventory=None):
     global _policy, _enhanced_policy, _sign_policy
     if snapshot["source"] != "simulated":
         raise ValueError("Simulation only")
@@ -136,7 +164,8 @@ def compare(snapshot, result):
             if _sign_policy is None:
                 _sign_policy = load_policy(V3_MODEL, V3_SHA)
             coordinated = review(result, propose(_sign_policy, result))
-        return dict(travel_profile=profile, model_sha256=SHA, graph_version=result["graph_version"],
+        v5 = compare_v5(snapshot, result, inventory, profile) if inventory is not None and V5_MODEL.is_file() else None
+        return dict(travel_profile=profile, model_sha256=SHA, graph_version=result["graph_version"], v5=v5,
                     coordinated=coordinated, v3_sha256=V3_SHA if coordinated else None,
                     v2_sha256=V2_SHA if _enhanced_policy is not None else None,
                     algorithm=result["algorithm_version"], rows=rows)

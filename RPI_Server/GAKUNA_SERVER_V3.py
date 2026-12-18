@@ -1562,7 +1562,7 @@ def api_ppo_comparison():
         if "camera_simulation" in result:
             snapshot = dict(snapshot, segments=result["camera_simulation"]["segments"])
         from sign_plans import ambient_comparison
-        report = compare(snapshot, result)
+        report = compare(snapshot, result, THERMAL_INSTALLED)
         report["ambient_comparison"] = ambient_comparison(result, THERMAL_INSTALLED)
         return jsonify(report)
     except Exception:
@@ -2273,6 +2273,11 @@ HTML_TEMPLATE = """
   #tab-simulation label {max-width:100%}
   #tab-simulation select {max-width:100%;padding:6px;border-radius:6px}
   #sim-banner {font-weight:600;margin:10px 0;overflow-wrap:anywhere}
+  #v5-summary {overflow:auto; margin:8px 0}
+  #v5-summary table {width:100%; text-align:center; border-collapse:collapse}
+  #v5-summary th,#v5-summary td {padding:5px 8px; border-bottom:1px solid #8495a84d}
+  #v5-summary th:first-child {text-align:left}
+  #v5-summary .different {background:#f0a42040;font-weight:bold}
   #sim-model .building-model-hint,#sim-model #live-routing-status,
   #sim-model label:has(#building-live-route) {display:none}
   #sim-model #building-model-canvas {height:clamp(360px,48vw,640px)}
@@ -2785,6 +2790,8 @@ HTML_TEMPLATE = """
         </select></label>
         <label>Map algorithm <select id="sim-algorithm">
           <option value="graph">Hazard-aware graph</option>
+          <option value="v5">PPO V5</option>
+          <option value="v5ref">V5 deterministic reference</option>
           <option value="ppo">PPO V1</option><option value="v2">PPO V2</option>
           <option value="raw">PPO V3B raw proposal</option>
           <option value="checked">V3B with verification</option>
@@ -2794,10 +2801,12 @@ HTML_TEMPLATE = """
           {% for n in ['11','12','21','22','23'] %}<option value="node_{{ n }}">Node {{ n }}</option>{% endfor %}
         </select></label>
         <button class="model-tool-btn" onclick="captureAngle()">Rear view</button>
+        <button class="model-tool-btn" id="sim-inventory" title="Keep the current air readings and passages. Remove thermal readings at unequipped nodes.">Apply installed sensors</button>
         <button class="model-tool-btn" id="sim-png" onclick="saveSimulationImage()" disabled>Save PNG</button>
       </div>
-      <p class="model-path-status">V1 and V2 show independent starts. Dashed paths show uncertain or incomplete routes. V1 and V2 withhold uncertain arrows. V3B raw shows the proposed signs even when rejected. Checked mode identifies reference substitutions.</p>
+      <p class="model-path-status">V5 shows the proposed five signs. The deterministic reference evaluates the same inputs. Dashed paths are tentative. V1 and V2 use independent starts. Only V3B checked mode substitutes a reference plan.</p>
       <p id="sim-banner" role="status"></p>
+      <div id="v5-summary" hidden></div>
       <div id="sim-model"></div>
       <div id="sim-controls">
         <details class="simulation-panel" open>
@@ -2808,7 +2817,7 @@ HTML_TEMPLATE = """
           <label><input id="simulation-enabled" type="checkbox"> Enable simulated route overlay</label>
           <details>
             <summary>PPO vs. hazard-aware routing</summary>
-            <p>100k checkpoints · simulation only. V2 prevents revisits. A path can still lead to a dead end. No device commands. Select the map algorithm above. Recordings replay the hazard-aware graph. Export comparison JSON for PPO results.</p>
+            <p>Simulation only. Each comparison starts without previous sign actions. Recordings replay the hazard-aware graph. The JSON export includes the V5 proposal and deterministic sign reference.</p>
             <button type="button" id="ppo-run" disabled>Compare five starts</button>
             <button type="button" id="ppo-export" disabled>Export comparison JSON</button>
             <div id="ppo-results" aria-live="polite" style="overflow:auto"></div>
@@ -3443,7 +3452,7 @@ HTML_TEMPLATE = """
   const prototypeSimulation = GakunaSimulation.create(BUILDING_GRAPH, () => {
     renderBuildingModel();
     renderHardwareSwitch();
-  });
+  }, (node, route) => buildingSignState(node, true, route));
   const liveRouteControl = document.getElementById('building-live-route');
   const heatmapControl = document.getElementById('building-heatmap');
   const prototypeLive = GakunaLive.create(
@@ -3490,7 +3499,8 @@ HTML_TEMPLATE = """
     const independent = ['PPO V1','PPO V2'].includes(model);
     const preset = document.getElementById('unity-preset');
     const scenario = prototypeSimulation.replaying() ? 'Replay' : preset.selectedOptions[0].textContent;
-    const heading = [scenario, model, model.includes('raw') && data?.rejected ? 'REJECTED' : '', independent ? 'Independent starts' : '', data?.fallback ? 'REFERENCE FALLBACK' : '',
+    const heading = [scenario, model, data?.ambient ? 'PROVISIONAL DHT22' : '',
+      (model.includes('raw') || model==='PPO V5') && data?.rejected ? 'REJECTED' : '', independent ? 'Independent starts' : '', data?.fallback ? 'REFERENCE FALLBACK' : '',
       buildingRouteNodeId ? 'Node '+buildingRouteNodeId.slice(-2) : 'All starts'].filter(Boolean).join(' | ');
     return [heading, Object.entries(data?.routes || {}).map(([id,r]) => {
       const state = r.action || buildingSignState(id,true,r) || 'withheld';

@@ -90,6 +90,32 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(plan["accepted"], expected[i]["accepted"] == "True")
             self.assertEqual(plan["selected"], plan["proposal"] if plan["accepted"] else plan["reference"])
 
+    def test_v5_matches_archived_first_frames_without_substitution(self):
+        import importlib.util
+        import csv
+        if not importlib.util.find_spec("onnx"):
+            self.skipTest("Optional ONNX dependency unavailable")
+        folder = Path(__file__).resolve().parents[2] / "UnitySimulation/Artifacts"
+        cases = json.loads((folder / "v5-pairs.json").read_bytes())
+        with (folder / "v5-41209-frames.csv").open() as stream:
+            rows = [row for row in csv.DictReader(stream)
+                    if row["method"] == "V5" and row["group"] != "legacy" and row["frame"] == "0"]
+        self.assertEqual(len(rows), 100)
+        for i in (0, 1, 4, 5, 6, 7, 18, 19):
+            snapshot = cases[i]["frames"][0]
+            data = self.client.post("/api/prototype/ppo-comparison", json=snapshot).get_json()
+            plan = data["v5"]
+            self.assertEqual(plan["proposal"], rows[i]["actions"].split())
+            self.assertEqual(plan["reference"], rows[i]["reference"].split())
+            self.assertEqual(plan["states"], rows[i]["states"].split())
+            self.assertEqual(plan["provisional"], cases[i]["ambient"])
+            self.assertNotIn("selected", plan)
+            self.assertIsNone(plan["previous"])
+            for node, path in plan["proposal_paths"].items():
+                self.assertEqual(path[0], node)
+                if plan["provisional"]:
+                    self.assertIsNone(plan["proposal_travel"][node]["exposure_score_s"])
+
     def test_ppo_comparison(self):
         import importlib.util
         if not importlib.util.find_spec("onnx"):
