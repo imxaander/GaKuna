@@ -164,12 +164,16 @@ def run():
             with page.expect_response("**/api/prototype/ppo-comparison") as response:
                 page.locator("#sim-algorithm").select_option("v2")
             payload = response.value.json()
-            for mode in ("v2", "ppo", "raw", "checked", "v5", "v5ref"):
+            for mode in ("v2", "ppo", "raw", "checked", "v5", "v5ref", "v61"):
                 page.locator("#sim-algorithm").select_option(mode)
                 expect(page.locator("#sim-png")).to_be_enabled()
                 shown = page.evaluate("prototypeSimulation.result().routes.node_21")
                 if mode in ("v2", "ppo"):
                     assert shown["points"] == payload["rows"]["node_21"][mode]["points"]
+                elif mode == "v61":
+                    assert shown["action"] == payload["v61"]["proposal"][2]
+                    assert shown["points"] == payload["v61"]["proposal_paths"]["node_21"]
+                    expect(page.locator("#v5-summary")).to_contain_text("Travel (s)")
                 elif mode in ("v5", "v5ref"):
                     plan = payload["v5"]
                     key = "proposal" if mode == "v5" else "reference"
@@ -185,6 +189,25 @@ def run():
                     assert image.value.suggested_filename.endswith(".png")
                 if mode == "checked" and not plan["accepted"]:
                     expect(page.locator("#sim-banner")).to_contain_text("REFERENCE FALLBACK")
+            page.locator("#v61-pin").click()
+            with page.expect_response("**/api/prototype/ppo-comparison") as response:
+                page.locator("[data-sim-segment]").first.evaluate("""el => {
+                  el.value='blocked'; el.dispatchEvent(new Event('input', {bubbles:true}));
+                }""")
+            assert response.value.json()["v61"]["previous"] == payload["v61"]["proposal"]
+            expect(page.locator("#v5-summary")).to_contain_text("Before change")
+            with page.expect_download() as image:
+                page.locator("#sim-png").click()
+            assert "PPO-V6.1" in image.value.suggested_filename
+            with page.expect_response("**/api/prototype/ppo-comparison") as response:
+                page.locator("#v61-clear").click()
+            assert response.value.json()["v61"]["previous"] is None
+            page.locator("#v61-pin").click()
+            with page.expect_response("**/api/prototype/ppo-comparison") as response:
+                page.locator("#unity-preset").select_option("1")
+            assert response.value.json()["v61"]["previous"] is None
+            with page.expect_response("**/api/prototype/ppo-comparison"):
+                page.locator("#unity-preset").select_option("0")
             page.locator("#sim-algorithm").select_option("v5")
             with page.expect_response("**/api/prototype/ppo-comparison") as response:
                 page.locator("#sim-inventory").click()
@@ -254,6 +277,8 @@ def run():
             report = json.loads(download.value.path().read_bytes())
             assert len(report["rows"]) == 5
             assert report["v5"]["seed"] == 41209 and report["v5"]["provisional"]
+            assert report["v61"]["seed"] == 41209 and report["v61"]["provisional"]
+            assert set(report["v61"]["proposal_travel"]) == set(report["rows"])
             assert report["travel_profile"]["hall_mps"] > 0
             expect(page.locator("#ppo-results")).to_contain_text("Single traveler")
             path = report["rows"]["node_11"]["graph"]

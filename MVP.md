@@ -78,6 +78,30 @@ The laptop run still needs confirmation with the five installed boards, includin
 
 ## Simulation tab and capture
 
+For the final research checkpoint, load a scenario in **Simulation**, choose
+**Apply installed sensors** for the Node 23 layout, and select **PPO V6.1**.
+The map displays the original joint proposal from seed 41209. The comparison
+table shows the reference plan separately. The reference maximizes exits
+before minimizing heat-adjusted cost. Agreement on exit counts alone does
+not establish agreement on directions. DOWN is a simulated middle stair
+instruction without a dedicated physical arrow at Node 22.
+
+Select **Pin starting conditions** before editing a passage or temperature.
+Each edit then compares the updated frame with that same starting frame.
+The server recomputes the first five actions from the pinned snapshot.
+Temperature slopes require two fresh samples at most ten seconds apart.
+Selecting a preset, applying the inventory, leaving simulation, or pressing
+**Clear baseline** resets the comparison. A pinned frame is local to the tab.
+These displays evaluate sign decisions, not movement already made by a traveler.
+
+V6.1 time estimates scale schematic lengths to the approximate 14-second
+Node 11 route. Exposure uses the current estimated heat times link duration.
+The graph and legacy models retain their own travel profiles. JSON includes
+the pinned input when used, prior actions, estimated edges and the V6.1 hash.
+The laptop package needs RPI_Server/sign_v61.py and
+UnitySimulation/Artifacts/V61-41209.onnx alongside existing model files.
+V6.1 is restricted to simulation. Hardware choices remain unchanged.
+
 For a V5 comparison, select **Simulation**, load a scenario, then choose **PPO V5**.
 Validation presets restore the graph when loaded. The table compares the five
 proposed actions with the deterministic sign reference and the independent
@@ -91,7 +115,7 @@ With the current inventory, only Node 23 has thermal coverage. DHT22 fallback
 paths are provisional. A missing expected sensor remains uncertain. Reloading
 a preset restores its synthetic readings. These actions never control hardware.
 
-Each dashboard calculation starts independently without previous actions.
+Each V5 dashboard calculation starts independently without previous actions.
 The paired training evaluation also tests a second decision with history.
 The JSON export includes V5 seed 41209, the model hash, proposal and reference
 paths, modeled travel estimates, inference duration and provisional status.

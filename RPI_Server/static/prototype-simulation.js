@@ -25,18 +25,40 @@ const GakunaSimulation = (() => {
     let report = null;
     const algorithm = document.getElementById('sim-algorithm');
     const summary = document.getElementById('v5-summary');
+    const pin = document.getElementById('v61-pin');
+    const clearBaseline = document.getElementById('v61-clear');
+    let baseline = null;
+    pin.onclick = () => {
+      if (!latest || !report?.v61) return;
+      baseline = latest.snapshot;
+      showComparison();
+    };
+    clearBaseline.onclick = () => {
+      baseline = null;
+      schedule();
+    };
     function showComparison() {
-      const plan = report?.v5;
-      summary.hidden = !plan || !['v5','v5ref','graph'].includes(algorithm.value);
+      const final = algorithm.value === 'v61';
+      const plan = final ? report?.v61 : report?.v5;
+      const label = final ? 'PPO V6.1' : 'PPO V5';
+      document.getElementById('v61-tools').hidden = !final || !enabled.checked || !!replay;
+      pin.disabled = !final || !plan || !!baseline;
+      clearBaseline.disabled = !baseline;
+      document.getElementById('v61-status').textContent = final && report && !plan ?
+        'V6.1 unavailable. Check the checkpoint and server log.' : baseline ?
+        'Starting conditions pinned. Edit a temperature or passage to compare. Heat trends use samples up to 10 s apart.' :
+        'Single observation. Pin a starting point to test a change.';
+      summary.hidden = !plan || !['v61','v5','v5ref','graph'].includes(algorithm.value);
       summary.replaceChildren();
       if (summary.hidden) return;
       const note = document.createElement('p');
-      note.textContent = 'V5 · seed ' + plan.seed + ' · ' +
+      note.textContent = label + ' · seed ' + plan.seed + ' · ' +
         (plan.exact ? 'All actions match the sign reference.' :
           plan.accepted ? 'Exit and STOP outcomes match. Directions differ.' :
-            'Rejected by the sign reference. V5 shows its original proposal.') +
-        (plan.provisional ? ' Provisional DHT22 fallback at nodes ' +
+            'Rejected by the sign reference. Original proposal shown.') +
+        (plan.ambient_nodes.length ? ' Provisional DHT22 fallback at nodes ' +
           plan.ambient_nodes.map(id => id.slice(-2)).join(', ') + '. Surface heat unknown.' : '');
+      if (final) note.textContent += ' Simulated estimates only. Times use the 14 s Node 11 reference. DOWN represents the middle stairs and has no dedicated arrow.';
       const table = document.createElement('table');
       table.setAttribute('aria-label','Simulated directions by starting node');
       function row(label, values, header=false) {
@@ -44,12 +66,18 @@ const GakunaSimulation = (() => {
         [label, ...values].forEach((value,i) => {
           const cell = document.createElement(header || !i ? 'th' : 'td');
           cell.textContent = value;
-          if (i && label === 'PPO V5' && value !== plan.reference[i-1]) cell.className = 'different';
+          if (i && label.startsWith('PPO ') && value !== plan.reference[i-1]) cell.className = 'different';
           tr.append(cell);
         });
       }
       row('Node',plan.nodes.map(id => id.slice(-2)),true);
-      row('PPO V5',plan.proposal);
+      if (final && plan.previous) row('Before change',plan.previous);
+      row(label,plan.proposal);
+      if (final) {
+        row('Outcome',plan.states);
+        for (const [name,key] of [['Travel (s)','travel_s'],['Exposure (score-s)','exposure_score_s']])
+          row(name,plan.nodes.map(id => plan.proposal_travel[id][key]?.toFixed(2) ?? '—'));
+      }
       row('Sign reference',plan.reference);
       row('Graph preview',plan.nodes.map(id => graphSign(id,result.routes[id]) || 'Withheld'));
       summary.append(note,table);
@@ -60,9 +88,9 @@ const GakunaSimulation = (() => {
       if (!result || replay || mode === 'graph') return result;
       if (!report) return null;
       const routes = {};
-      const v5 = mode === 'v5' || mode === 'v5ref';
+      const v5 = mode === 'v5' || mode === 'v5ref' || mode === 'v61';
       const joint = v5 || mode === 'raw' || mode === 'checked';
-      const plan = v5 ? report.v5 : report.coordinated;
+      const plan = mode === 'v61' ? report.v61 : v5 ? report.v5 : report.coordinated;
       const fallback = mode === 'checked' && !plan?.accepted;
       const reference = fallback || mode === 'v5ref';
       for (const [id, pair] of Object.entries(report.rows)) {
@@ -70,14 +98,16 @@ const GakunaSimulation = (() => {
         const index = plan?.nodes.indexOf(id);
         const points = joint ? (reference ? plan.reference_paths : plan.proposal_paths)[id] : pair[mode].points;
         const outcome = joint ? (reference ? plan.reference_states : plan.states)[index] : pair[mode].outcome;
-        const uncertain = points.slice(1).filter((b, i) =>
-          result.edges[[points[i], b].sort().join('|')].uncertain).length;
+        const uncertain = points.slice(1).filter((b, i) => {
+          const key = [points[i], b].sort().join('|');
+          return mode === 'v61' ? plan.edges[key].uncertain || plan.edges[key].provisional : result.edges[key].uncertain;
+        }).length;
         const status = outcome === 'exit' && !uncertain ? 'prototype' :
           outcome === 'stop' ? 'no_route' : 'provisional';
         routes[id] = {points, outcome, status, uncertain_edges:uncertain,
           action: joint ? (reference ? plan.reference : plan.proposal)[index] : null};
       }
-      return {...result, routes, fallback, ambient:v5 && plan.provisional,
+      return {...result, routes, fallback, ambient:v5 && plan.ambient_nodes.length > 0,
         rejected:joint && !reference && !plan.accepted};
     }
     algorithm.onchange = () => {
@@ -112,7 +142,8 @@ const GakunaSimulation = (() => {
       panel.textContent = 'Running PPO…';
       try {
         const response = await fetch('/api/prototype/ppo-comparison', {
-          method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(frame.snapshot)
+          method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(
+            baseline && baseline !== frame.snapshot ? {...frame.snapshot,v61_previous:baseline} : frame.snapshot)
         });
         const data = await response.json();
         if (latest !== frame) return;
@@ -254,6 +285,7 @@ const GakunaSimulation = (() => {
     const quick = document.getElementById('sim-quick');
     const inventory = document.getElementById('sim-inventory');
     inventory.onclick = () => {
+      baseline = null;
       inputs.querySelectorAll('[data-air-only]').forEach(box => {
         box.checked = box.defaultChecked;
       });
@@ -318,6 +350,7 @@ const GakunaSimulation = (() => {
       preset.dispatchEvent(new Event('change'));
     };
     function loadDemo(demo, useCameras = false) {
+      baseline = null;
       const state = demo?.snapshot;
       cameraMode.checked = useCameras;
       mapReport.checked = false;
@@ -433,6 +466,7 @@ const GakunaSimulation = (() => {
 
     function schedule() {
       if (replay) return;
+      if (!enabled.checked) baseline = null;
       const aged = Array.from(inputs.querySelectorAll('[data-sim-node]'))
         .filter(field => field.value && Number(field.dataset.age) > 0)
         .map(field => field.dataset.simNode + ' ' + field.dataset.simSource + ' is ' + field.dataset.age + ' s old.');
@@ -584,7 +618,9 @@ const GakunaSimulation = (() => {
         clearTimeout(timer);
         timer = null;
         latest = null;
+        baseline = null;
         replay = { data, startedAt: performance.now(), wasEnabled: enabled.checked };
+        showComparison();
         if (!enabled.checked) {
           enabled.checked = true;
           enabled.dispatchEvent(new Event('change'));
