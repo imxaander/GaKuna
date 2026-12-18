@@ -21,10 +21,39 @@ The package contains no real database, field records or firmware. A fresh extrac
 
 1. Confirm the hardware switch starts off. Review Settings for five fresh nodes, five current air readings and a current Node 23 thermal report. Investigate missing inputs before starting the experiment. The other four nodes use ambient readings only.
 2. With hardware off, open the Simulation tab. Use the inventory defaults and set all 14 links clear for the baseline. Compare five starts and export JSON. Expect provisional ambient routes only. The strict reference withholds all directions with the installed profile. The V3 pilot repeated one fixed plan on its 40-case evaluation. Never present a substituted plan as a successful PPO prediction.
-3. Leave simulation and replay before supervised testing. Use one controlling browser tab. Enable hardware only with observers at the signs. Firmware must report protocol 3, disarmed STOP and fresh telemetry. Confirm each armed count and each reported sign. Without verified passage information Auto requests STOP. PPO, synthetic markers and ambient candidate routes cannot send hardware commands.
+3. Leave simulation and replay before supervised testing. Use one controlling browser tab. Enable hardware only with observers at the signs. Firmware must report protocol 3, disarmed STOP and fresh telemetry. Confirm each armed count and each reported sign. Without verified passage information Auto requests STOP. Simulation outputs, synthetic markers and provisional ambient routes cannot authorize physical arrows.
 4. For each node, check a manual command against the physical sign and audible prompt. Record the request, firmware report, observed response and any difference. Return to Auto and confirm the expected STOP. Do not interpret the shared red indicator as a verified stair cue.
 5. In a controlled test, interrupt one connection. Verify the device watchdog response in person, confirm the other four remain connected and confirm the returning node stays disarmed. Check the device before switching hardware off and on. This affects all five nodes. An acknowledgment is not proof of light or sound.
 6. Stop hardware explicitly before leaving. Closing the tab does not stop the server. Verify the physical outputs, switch the main system off and on and check that hardware remains disabled. End recording and download the CSV before stopping the server.
+
+## Supervised V5 hardware mode
+
+Settings → Hardware control defaults to deterministic live routing. While
+disarmed, select **Verified PPO V5** for an observed device test. The separate
+hardware switch and confirmation enable the entire fleet. Disabling hardware
+resets the selection. A missing or mismatched checkpoint prevents V5 arming.
+
+The control cycle uses only the server's live snapshot. It excludes unavailable,
+blocked and manually controlled signs. History comes from the five acknowledged
+signs when available. The V5 proposal must match the strict reference's exit
+and STOP outcomes and minimum cost. An inference failure or rejected proposal
+uses that reference. Without a current verified plan the automatic request is
+STOP. Each upstream direction waits for the downstream signs to acknowledge
+their intended commands. The existing firmware plays the mapped prompt on
+SET. V5 sends no additional PLAY command.
+
+With camera coverage paused and thermal coverage incomplete, **all five
+automatic signs may stay at STOP**. The simulation fallback does not fill
+these gaps. A manual override remains separate from the automatic plan.
+
+Download the V5 test log in Settings. The local database retains up to 10,000
+cycles. The proposal, reference and selected plan precede device checks.
+The boards section records requested and reported commands, overrides,
+sequence numbers and acknowledgment latency. Repeated samples of the same
+sequence are one request. Sequences reset on rearming. Inference time excludes
+reference verification and network delay. Acknowledgment timing ends at the
+firmware report and does not measure light or sound onset. A busy database
+can cause a skipped log entry, reported in the server log.
 
 ## Open release checks
 

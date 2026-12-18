@@ -3399,6 +3399,13 @@ HTML_TEMPLATE = """
     </div>
     <section class="settings-card hardware-panel">
       <h3>Hardware control</h3>
+      <label for="hardware-mode">Automatic sign routing</label>
+      <select id="hardware-mode" disabled>
+        <option value="graph">Deterministic live routing</option>
+        <option value="v5">Verified PPO V5 · supervised test</option>
+      </select>
+      <p>V5 checks all five actions against the deterministic sign reference. Incomplete heat or passage evidence can leave all signs at STOP. Simulation inputs and DHT22-only fallback cannot authorize arrows.</p>
+      <a href="/api/hardware-control/v5-log" download>Download V5 test log (JSON)</a>
       <label><input type="checkbox" role="switch" id="hardware-switch" onchange="changeHardware(this)" disabled>
         Enable physical signage and audio</label>
       <p id="hardware-status" role="status"></p>
@@ -3518,6 +3525,7 @@ HTML_TEMPLATE = """
   const socket = io();
   let systemEnabled = {{ system_enabled | tojson }};
   let hardwareEnabled = {{ hardware_enabled | tojson }};
+  let hardwareMode = {{ hardware_mode | tojson }};
   let switchingHardware = false;
   const SIGN_ICON_ID = { LEFT: 'i-arrow-left', RIGHT: 'i-arrow-right', STOP: 'i-octagon', CROSS: 'i-octagon', OFF: 'i-power' };
   const svgIcon = (id, cls = 'icon') => `<svg class="${cls}"><use href="#${id}"/></svg>`;
@@ -5766,20 +5774,25 @@ HTML_TEMPLATE = """
 
   function renderHardwareSwitch() {
     const toggle = document.getElementById('hardware-switch');
+    const mode = document.getElementById('hardware-mode');
+    if (hardwareEnabled) mode.value = hardwareMode;
     toggle.checked = hardwareEnabled;
     const simulation = prototypeSimulation.enabled();
     toggle.disabled = switchingHardware || ((!systemEnabled || !socket.connected || simulation) && !hardwareEnabled);
+    mode.disabled = hardwareEnabled || toggle.disabled;
     prototypeSimulation.setHardwareLock(hardwareEnabled || switchingHardware);
     document.getElementById('hardware-status').textContent = !systemEnabled
       ? 'System off · Hardware must be enabled separately'
       : !socket.connected
       ? 'Server connection unavailable. Hardware state unknown.'
-      : hardwareEnabled ? 'On · Live routing only. Uncertain routes hold STOP.'
+      : hardwareEnabled ? 'On · ' + (hardwareMode === 'v5' ? 'Verified PPO V5' : 'Deterministic live routing') + ' · Uncertain routes hold STOP.'
       : simulation ? 'Off · Exit simulation or replay before enabling hardware.' : 'Off · Monitoring only';
   }
 
   function applyHardwareStatus(state) {
     hardwareEnabled = state.enabled;
+    hardwareMode = state.mode || 'graph';
+    document.getElementById('hardware-mode').value = hardwareMode;
     renderSystemPower();
     renderHardwareSwitch();
     scheduleOverviewRender();
@@ -5787,11 +5800,13 @@ HTML_TEMPLATE = """
 
   async function changeHardware(toggle) {
     const enabled = toggle.checked;
+    const selector = document.getElementById('hardware-mode');
+    const mode = selector.value;
     if (enabled && prototypeSimulation.enabled()) {
       renderHardwareSwitch();
       return;
     }
-    if (enabled && !window.confirm('Enable all compatible nodes for a supervised hardware test? Signs and audio may activate. Unknown routes request STOP.')) {
+    if (enabled && !window.confirm('Enable ' + selector.selectedOptions[0].textContent + ' for a supervised hardware test? Physical signs and audio may activate. Unknown routes request STOP.')) {
       renderHardwareSwitch();
       return;
     }
@@ -5801,7 +5816,7 @@ HTML_TEMPLATE = """
     try {
       const response = await fetch('/api/hardware-control', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({enabled})
+        body: JSON.stringify({enabled, mode})
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Request failed');
