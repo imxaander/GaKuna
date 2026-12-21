@@ -1,0 +1,825 @@
+{
+  "source_checkpoint": "553c29d28d9f873f166e6a2b1c0875e34a0368518ae2830d5a3a6bb14e331811",
+  "faces": {
+    "D1": [
+      [
+        "AMBER_LEFT",
+        "AMBER_RIGHT",
+        "AMBER_LEFT",
+        "CROSS",
+        "AMBER_RIGHT"
+      ],
+      [
+        "AMBER_LEFT",
+        "AMBER_RIGHT",
+        "AMBER_LEFT",
+        "AMBER_LEFT",
+        "AMBER_LEFT"
+      ]
+    ],
+    "D2": [
+      [
+        "AMBER_LEFT",
+        "AMBER_RIGHT",
+        "AMBER_LEFT",
+        "CROSS",
+        "AMBER_RIGHT"
+      ],
+      [
+        "AMBER_LEFT",
+        "AMBER_RIGHT",
+        "AMBER_RIGHT",
+        "AMBER_LEFT",
+        "AMBER_LEFT"
+      ]
+    ],
+    "D3": [
+      [
+        "AMBER_LEFT",
+        "AMBER_RIGHT",
+        "AMBER_LEFT",
+        "CROSS",
+        "AMBER_RIGHT"
+      ],
+      [
+        "AMBER_LEFT",
+        "AMBER_RIGHT",
+        "AMBER_RIGHT",
+        "AMBER_RIGHT",
+        "AMBER_RIGHT"
+      ]
+    ],
+    "D4": [
+      [
+        "AMBER_LEFT",
+        "AMBER_RIGHT",
+        "AMBER_LEFT",
+        "CROSS",
+        "AMBER_RIGHT"
+      ],
+      [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ]
+    ],
+    "1": [
+      [
+        "AMBER_LEFT",
+        "AMBER_RIGHT",
+        "AMBER_LEFT",
+        "CROSS",
+        "AMBER_RIGHT"
+      ]
+    ],
+    "2": [
+      [
+        "AMBER_LEFT",
+        "AMBER_RIGHT",
+        "AMBER_LEFT",
+        "AMBER_LEFT",
+        "AMBER_LEFT"
+      ]
+    ],
+    "3": [
+      [
+        "AMBER_LEFT",
+        "AMBER_RIGHT",
+        "AMBER_LEFT",
+        "CROSS",
+        "AMBER_RIGHT"
+      ]
+    ],
+    "4": [
+      [
+        "AMBER_LEFT",
+        "AMBER_RIGHT",
+        "AMBER_LEFT",
+        "CROSS",
+        "AMBER_RIGHT"
+      ]
+    ],
+    "5": [
+      [
+        "AMBER_LEFT",
+        "AMBER_RIGHT",
+        "AMBER_RIGHT",
+        "AMBER_RIGHT",
+        "STOP"
+      ]
+    ],
+    "6": [
+      [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ]
+    ]
+  },
+  "unity": "6000.3.7f1",
+  "decisions": {
+    "D1": [
+      {
+        "proposal": [
+          "LEFT",
+          "RIGHT",
+          "LEFT",
+          "DOWN",
+          "RIGHT"
+        ],
+        "states": [
+          "exit",
+          "exit",
+          "exit",
+          "exit",
+          "exit"
+        ],
+        "proposal_paths": {
+          "node_11": [
+            "node_11",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_12": [
+            "node_12",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_21": [
+            "node_21",
+            "node_22",
+            "floor2_mid_stairs",
+            "floor1_mid_stairs",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_22": [
+            "node_22",
+            "floor2_mid_stairs",
+            "floor1_mid_stairs",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_23": [
+            "node_23",
+            "node_22",
+            "floor2_mid_stairs",
+            "floor1_mid_stairs",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ]
+        }
+      },
+      {
+        "proposal": [
+          "LEFT",
+          "RIGHT",
+          "LEFT",
+          "LEFT",
+          "LEFT"
+        ],
+        "states": [
+          "exit",
+          "exit",
+          "exit",
+          "exit",
+          "exit"
+        ],
+        "proposal_paths": {
+          "node_11": [
+            "node_11",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_12": [
+            "node_12",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_21": [
+            "node_21",
+            "node_22",
+            "node_23",
+            "floor2_right_stairs",
+            "floor1_right_stairs",
+            "node_12",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_22": [
+            "node_22",
+            "node_23",
+            "floor2_right_stairs",
+            "floor1_right_stairs",
+            "node_12",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_23": [
+            "node_23",
+            "floor2_right_stairs",
+            "floor1_right_stairs",
+            "node_12",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ]
+        }
+      }
+    ],
+    "D2": [
+      {
+        "proposal": [
+          "LEFT",
+          "RIGHT",
+          "LEFT",
+          "DOWN",
+          "RIGHT"
+        ],
+        "states": [
+          "exit",
+          "exit",
+          "exit",
+          "exit",
+          "exit"
+        ],
+        "proposal_paths": {
+          "node_11": [
+            "node_11",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_12": [
+            "node_12",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_21": [
+            "node_21",
+            "node_22",
+            "floor2_mid_stairs",
+            "floor1_mid_stairs",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_22": [
+            "node_22",
+            "floor2_mid_stairs",
+            "floor1_mid_stairs",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_23": [
+            "node_23",
+            "node_22",
+            "floor2_mid_stairs",
+            "floor1_mid_stairs",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ]
+        }
+      },
+      {
+        "proposal": [
+          "LEFT",
+          "RIGHT",
+          "RIGHT",
+          "LEFT",
+          "LEFT"
+        ],
+        "states": [
+          "exit",
+          "exit",
+          "exit",
+          "exit",
+          "exit"
+        ],
+        "proposal_paths": {
+          "node_11": [
+            "node_11",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_12": [
+            "node_12",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_21": [
+            "node_21",
+            "floor2_left_stairs",
+            "floor1_left_stairs",
+            "node_11",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_22": [
+            "node_22",
+            "node_23",
+            "floor2_right_stairs",
+            "floor1_right_stairs",
+            "node_12",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_23": [
+            "node_23",
+            "floor2_right_stairs",
+            "floor1_right_stairs",
+            "node_12",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ]
+        }
+      }
+    ],
+    "D3": [
+      {
+        "proposal": [
+          "LEFT",
+          "RIGHT",
+          "LEFT",
+          "DOWN",
+          "RIGHT"
+        ],
+        "states": [
+          "exit",
+          "exit",
+          "exit",
+          "exit",
+          "exit"
+        ],
+        "proposal_paths": {
+          "node_11": [
+            "node_11",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_12": [
+            "node_12",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_21": [
+            "node_21",
+            "node_22",
+            "floor2_mid_stairs",
+            "floor1_mid_stairs",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_22": [
+            "node_22",
+            "floor2_mid_stairs",
+            "floor1_mid_stairs",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_23": [
+            "node_23",
+            "node_22",
+            "floor2_mid_stairs",
+            "floor1_mid_stairs",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ]
+        }
+      },
+      {
+        "proposal": [
+          "LEFT",
+          "RIGHT",
+          "RIGHT",
+          "RIGHT",
+          "RIGHT"
+        ],
+        "states": [
+          "exit",
+          "exit",
+          "exit",
+          "exit",
+          "exit"
+        ],
+        "proposal_paths": {
+          "node_11": [
+            "node_11",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_12": [
+            "node_12",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_21": [
+            "node_21",
+            "floor2_left_stairs",
+            "floor1_left_stairs",
+            "node_11",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_22": [
+            "node_22",
+            "node_21",
+            "floor2_left_stairs",
+            "floor1_left_stairs",
+            "node_11",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_23": [
+            "node_23",
+            "node_22",
+            "node_21",
+            "floor2_left_stairs",
+            "floor1_left_stairs",
+            "node_11",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ]
+        }
+      }
+    ],
+    "D4": [
+      {
+        "proposal": [
+          "LEFT",
+          "RIGHT",
+          "LEFT",
+          "DOWN",
+          "RIGHT"
+        ],
+        "states": [
+          "exit",
+          "exit",
+          "exit",
+          "exit",
+          "exit"
+        ],
+        "proposal_paths": {
+          "node_11": [
+            "node_11",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_12": [
+            "node_12",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_21": [
+            "node_21",
+            "node_22",
+            "floor2_mid_stairs",
+            "floor1_mid_stairs",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_22": [
+            "node_22",
+            "floor2_mid_stairs",
+            "floor1_mid_stairs",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ],
+          "node_23": [
+            "node_23",
+            "node_22",
+            "floor2_mid_stairs",
+            "floor1_mid_stairs",
+            "floor1_hall_mid",
+            "floor1_exit"
+          ]
+        }
+      },
+      {
+        "proposal": [
+          "STOP",
+          "STOP",
+          "STOP",
+          "STOP",
+          "STOP"
+        ],
+        "states": [
+          "stop",
+          "stop",
+          "stop",
+          "stop",
+          "stop"
+        ],
+        "proposal_paths": {
+          "node_11": [
+            "node_11"
+          ],
+          "node_12": [
+            "node_12"
+          ],
+          "node_21": [
+            "node_21"
+          ],
+          "node_22": [
+            "node_22"
+          ],
+          "node_23": [
+            "node_23"
+          ]
+        }
+      }
+    ]
+  },
+  "demos": {
+    "1": {
+      "proposal": [
+        "LEFT",
+        "RIGHT",
+        "LEFT",
+        "DOWN",
+        "RIGHT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "proposal_paths": {
+        "node_11": [
+          "node_11",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ],
+        "node_12": [
+          "node_12",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ],
+        "node_21": [
+          "node_21",
+          "node_22",
+          "floor2_mid_stairs",
+          "floor1_mid_stairs",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ],
+        "node_22": [
+          "node_22",
+          "floor2_mid_stairs",
+          "floor1_mid_stairs",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ],
+        "node_23": [
+          "node_23",
+          "node_22",
+          "floor2_mid_stairs",
+          "floor1_mid_stairs",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ]
+      }
+    },
+    "2": {
+      "proposal": [
+        "LEFT",
+        "RIGHT",
+        "LEFT",
+        "LEFT",
+        "LEFT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "proposal_paths": {
+        "node_11": [
+          "node_11",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ],
+        "node_12": [
+          "node_12",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ],
+        "node_21": [
+          "node_21",
+          "node_22",
+          "node_23",
+          "floor2_right_stairs",
+          "floor1_right_stairs",
+          "node_12",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ],
+        "node_22": [
+          "node_22",
+          "node_23",
+          "floor2_right_stairs",
+          "floor1_right_stairs",
+          "node_12",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ],
+        "node_23": [
+          "node_23",
+          "floor2_right_stairs",
+          "floor1_right_stairs",
+          "node_12",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ]
+      }
+    },
+    "3": {
+      "proposal": [
+        "LEFT",
+        "RIGHT",
+        "LEFT",
+        "DOWN",
+        "RIGHT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "proposal_paths": {
+        "node_11": [
+          "node_11",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ],
+        "node_12": [
+          "node_12",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ],
+        "node_21": [
+          "node_21",
+          "node_22",
+          "floor2_mid_stairs",
+          "floor1_mid_stairs",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ],
+        "node_22": [
+          "node_22",
+          "floor2_mid_stairs",
+          "floor1_mid_stairs",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ],
+        "node_23": [
+          "node_23",
+          "node_22",
+          "floor2_mid_stairs",
+          "floor1_mid_stairs",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ]
+      }
+    },
+    "4": {
+      "proposal": [
+        "LEFT",
+        "RIGHT",
+        "LEFT",
+        "DOWN",
+        "RIGHT"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "exit"
+      ],
+      "proposal_paths": {
+        "node_11": [
+          "node_11",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ],
+        "node_12": [
+          "node_12",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ],
+        "node_21": [
+          "node_21",
+          "node_22",
+          "floor2_mid_stairs",
+          "floor1_mid_stairs",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ],
+        "node_22": [
+          "node_22",
+          "floor2_mid_stairs",
+          "floor1_mid_stairs",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ],
+        "node_23": [
+          "node_23",
+          "node_22",
+          "floor2_mid_stairs",
+          "floor1_mid_stairs",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ]
+      }
+    },
+    "5": {
+      "proposal": [
+        "LEFT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "STOP"
+      ],
+      "states": [
+        "exit",
+        "exit",
+        "exit",
+        "exit",
+        "stop"
+      ],
+      "proposal_paths": {
+        "node_11": [
+          "node_11",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ],
+        "node_12": [
+          "node_12",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ],
+        "node_21": [
+          "node_21",
+          "floor2_left_stairs",
+          "floor1_left_stairs",
+          "node_11",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ],
+        "node_22": [
+          "node_22",
+          "node_21",
+          "floor2_left_stairs",
+          "floor1_left_stairs",
+          "node_11",
+          "floor1_hall_mid",
+          "floor1_exit"
+        ],
+        "node_23": [
+          "node_23"
+        ]
+      }
+    },
+    "6": {
+      "proposal": [
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP",
+        "STOP"
+      ],
+      "states": [
+        "stop",
+        "stop",
+        "stop",
+        "stop",
+        "stop"
+      ],
+      "proposal_paths": {
+        "node_11": [
+          "node_11"
+        ],
+        "node_12": [
+          "node_12"
+        ],
+        "node_21": [
+          "node_21"
+        ],
+        "node_22": [
+          "node_22"
+        ],
+        "node_23": [
+          "node_23"
+        ]
+      }
+    }
+  }
+}

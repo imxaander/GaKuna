@@ -1,4 +1,5 @@
 using System.Linq;
+using Newtonsoft.Json.Linq;
 using Unity.InferenceEngine;
 using Unity.MLAgents;
 using Unity.MLAgents.Policies;
@@ -41,6 +42,9 @@ namespace GaKuna.Simulation
         private int floorFilter, drawnFloor = -1;
         private Vector2 panelScroll;
         private GUIStyle wrapped;
+        private DecisionPresets decisions;
+        private JObject decision, initial, observation;
+        private int caseIndex, phase, focusNode;
         private float PanelWidth => Mathf.Clamp(Screen.width * 0.32f, 245, 380);
 
         private void Start()
@@ -91,8 +95,38 @@ namespace GaKuna.Simulation
                 showTruth = true;
                 SetMode(smokeModel != null ? 0 : 1);
                 agent.SelectDemo(preset, startIndex);
+                SelectDecision(0, 1);
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+                if (System.Environment.GetCommandLineArgs().Contains("--capture-sign-demo"))
+                    StartCoroutine(CaptureSigns());
+#endif
             }
         }
+
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        private System.Collections.IEnumerator CaptureSigns()
+        {
+            Application.runInBackground = true;
+            yield return new WaitForSecondsRealtime(1);
+            string folder = System.IO.Path.Combine(Application.persistentDataPath, "SignDemo");
+            System.IO.Directory.CreateDirectory(folder);
+            Debug.Log("Sign captures: " + folder);
+            for (int i = 0; i < decisions.Cases.Count; i++)
+            {
+                var entry = decisions.Cases[i];
+                for (int j = 0; j < ((JArray)entry["frames"]).Count; j++)
+                {
+                    SelectDecision(i, j);
+                    yield return null;
+                    yield return new WaitForEndOfFrame();
+                    Texture2D image = ScreenCapture.CaptureScreenshotAsTexture();
+                    System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, $"{entry["id"]}-{j}.png"), image.EncodeToPNG());
+                    Destroy(image);
+                }
+            }
+            Application.Quit();
+        }
+#endif
 
         private Renderer Prop(string label, PrimitiveType shape, Vector3 position, Vector3 scale)
         {
@@ -160,6 +194,10 @@ namespace GaKuna.Simulation
             view.orthographicSize = zoom;
             var orbit = Quaternion.Euler(pitch, yaw, 0);
             view.transform.SetPositionAndRotation(Focus - orbit * Vector3.forward * 20, orbit);
+            if (decision != null)
+            {
+                return;
+            }
             if (agent.Snapshot == null) return;
             if (decisionPending && (agent.EpisodeNumber != requestEpisode || agent.Decisions != requestDecisions))
             {
@@ -210,11 +248,264 @@ namespace GaKuna.Simulation
                 (agent.EpisodeNumber, agent.Decisions, showTruth, floorFilter);
         }
 
+        private void SelectDecision(int scenario, int step)
+        {
+            decisions ??= new DecisionPresets();
+            if (decision == null || scenario != caseIndex)
+                focusNode = System.Array.IndexOf(decisions.Nodes.ToArray(), "node_22");
+            autoplay = false;
+            caseIndex = scenario;
+            phase = step;
+            floorFilter = 0;
+            var entry = decisions.Cases[scenario];
+            observation = (JObject)entry["frames"][step]["snapshot"];
+            initial = decisions.Run(scenario, 0);
+            decision = step == 0 ? initial : decisions.Run(scenario, 1);
+            signFaces = decisions.SignFaces(scenario, step, decision);
+            DrawDecision();
+            for (int i = 0; i < decisions.Nodes.Length; i++)
+                signPoints[i] = System.Array.IndexOf(agent.Graph.Ids, decisions.Nodes[i]);
+        }
+
+        private string[] DecisionPath() =>
+            decision["proposal_paths"][decisions.Nodes[focusNode]].ToObject<string[]>();
+
+        private void DrawDecision()
+        {
+            groundFloor.SetActive(true);
+            upperFloor.SetActive(true);
+            foreach (var flight in flights) flight.SetActive(true);
+            if (traveler != null) traveler.enabled = false;
+            for (int i = 0; i < edges.Length; i++)
+            {
+                var key = agent.Graph.Edges[i].Id;
+                string state = (string)observation["segments"][key];
+                bool closed = state == "blocked";
+                edges[i].enabled = true;
+                edges[i].startColor = edges[i].endColor = closed ? Blocked : state == "clear" ? Clear : Unknown;
+                obstacles[i].enabled = closed;
+                Paint(obstacles[i], Blocked);
+            }
+            for (int i = 0; i < sensors.Length; i++)
+            {
+                bool hot = (double)observation["nodes"][decisions.Nodes[i]]["air"]["value"] > 40;
+                sensors[i].enabled = true;
+                Paint(sensors[i], hot ? Blocked : Clear);
+                hotspots[i].enabled = hot;
+                Paint(hotspots[i], Unknown);
+            }
+            UpdateTrace();
+        }
+
+        private void UpdateTrace()
+        {
+            var path = DecisionPath();
+            trail.enabled = path.Length > 1;
+            trail.positionCount = path.Length;
+            trail.startColor = trail.endColor = Traversed;
+            trail.SetPositions(path.Select(id => Point(System.Array.IndexOf(agent.Graph.Ids,id),.32f)).ToArray());
+        }
+
+        private readonly int[] signPoints = new int[5];
+        private readonly Rect[] signRects = new Rect[5];
+        private GUIStyle signText;
+        private string[] signFaces;
+
+        private static void Fill(Rect box, Color color)
+        {
+            GUI.DrawTexture(box, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, color, 0, 0);
+        }
+
+        private static void Stroke(Vector2 from, Vector2 to, float width, Color color)
+        {
+            Vector2 delta = to - from;
+            var matrix = GUI.matrix;
+            GUIUtility.RotateAroundPivot(Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg, from);
+            Fill(new Rect(from.x, from.y - width / 2, delta.magnitude, width), color);
+            GUI.matrix = matrix;
+        }
+
+        // Sign arrows use the sign face as their reference. Only trail chevrons
+        // follow the projected map heading when the camera turns.
+        private static void Arrow(Vector2 center, Vector2 forward, float size, Color color)
+        {
+            Vector2 tip = center + forward * size;
+            Vector2 side = new Vector2(-forward.y, forward.x);
+            float width = Mathf.Max(2, size * .35f);
+            Stroke(center - forward * size, tip, width, color);
+            Stroke(tip - (forward + side) * size * .72f, tip, width, color);
+            Stroke(tip - (forward - side) * size * .72f, tip, width, color);
+        }
+
+        private Vector2 Project(Vector3 world)
+        {
+            Vector3 screen = view.WorldToScreenPoint(world);
+            return new Vector2(screen.x, Screen.height - screen.y);
+        }
+
+        private void DrawSignBoards(float right)
+        {
+            signText ??= new GUIStyle(GUI.skin.label) {
+                alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold,
+                padding = new RectOffset(), normal = { textColor = Color.white }
+            };
+            float scale = Mathf.Clamp(Mathf.Min(right / 730f, Screen.height / 610f), .75f, 1.25f);
+            float w = 104 * scale, h = 50 * scale;
+            for (int j = 1; j < trail.positionCount; j++)
+            {
+                var a = Project(trail.GetPosition(j-1));
+                var b = Project(trail.GetPosition(j));
+                if (Vector2.Distance(a,b) > 34 * scale)
+                    Arrow((a+b)/2, (b-a).normalized, 8 * scale, Color.white);
+            }
+            for (int i = 0; i < signPoints.Length; i++)
+            {
+                var anchor = Project(Point(signPoints[i], .16f));
+                var rect = new Rect(Mathf.Clamp(anchor.x-w/2, 2, right-w-2),
+                    Mathf.Clamp(anchor.y-h-21*scale, 2, Screen.height-h-2), w, h);
+                // Stack overlapping labels while keeping their leader attached.
+                for (int j = 0; j < i; j++)
+                    if (rect.Overlaps(signRects[j]))
+                    {
+                        rect.y = signRects[j].yMax + 4;
+                        j = -1;
+                    }
+                if (rect.yMax > Screen.height)
+                {
+                    rect.y = Screen.height-h-2;
+                    for (int j = 0; j < i; j++)
+                        if (rect.Overlaps(signRects[j]))
+                        {
+                            rect.y = signRects[j].yMin-h-4;
+                            j = -1;
+                        }
+                }
+                signRects[i] = rect;
+                string action = (string)decision["proposal"][i];
+                string face = signFaces[i];
+                bool cross = face == "CROSS";
+                bool hold = cross || face == "STOP";
+                Color ink = hold ? Blocked : face.StartsWith("AMBER_") ? Unknown : Clear;
+                Stroke(anchor, rect.center, 2, i == focusNode ? Traversed : ink);
+                Fill(rect, i == focusNode ? Traversed : ink);
+                Fill(new Rect(rect.x+2, rect.y+2, w-4, h-4), new Color32(9,24,36,255));
+                signText.fontSize = Mathf.RoundToInt(12*scale);
+                GUI.Label(new Rect(rect.x, rect.y+2, w, h*.39f),
+                    decisions.Nodes[i].Substring(5) + "   " + action, signText);
+
+                // Keep all three lamps visible. DOWN is the middle-stair cross,
+                // whereas STOP withholds a direction entirely.
+                for (int k = -1; k <= 1; k++)
+                {
+                    var center = rect.center + new Vector2(k*32, 9)*scale;
+                    bool active = k == 0 ? hold : action == (k < 0 ? "LEFT" : "RIGHT");
+                    Color bg = !active ? new Color32(28,39,51,255)
+                        : hold ? new Color32(166,41,54,255)
+                        : ink == Unknown ? new Color32(138,97,11,255) : new Color32(23,103,70,255);
+                    var cell = new Rect(center.x-15*scale,center.y-11*scale,30*scale,22*scale);
+                    Fill(cell, bg);
+                    Color fg = active ? Color.white : new Color32(130,144,160,255);
+                    if (k != 0) Arrow(center, k * Vector2.right, 10*scale, fg);
+                    else if (cross)
+                    {
+                        var slash = new Vector2(6,6)*scale;
+                        Stroke(center-slash, center+slash, 3*scale, fg);
+                        slash.x = -slash.x;
+                        Stroke(center-slash, center+slash, 3*scale, fg);
+                    }
+                    else
+                    {
+                        signText.fontSize = Mathf.RoundToInt(9*scale);
+                        signText.normal.textColor = fg;
+                        GUI.Label(cell,"STOP",signText);
+                        signText.normal.textColor = Color.white;
+                    }
+                }
+            }
+        }
+
+        private void DecisionPanel(float panelX)
+        {
+            var entry = decisions.Cases[caseIndex];
+            if (Event.current.type == EventType.Repaint) DrawSignBoards(panelX);
+            LabelAt(agent.Graph.Exit, "GROUND EXIT", .45f, panelX);
+            GUILayout.BeginArea(new Rect(panelX+8,8,PanelWidth-16,Screen.height-16), GUI.skin.box);
+            panelScroll = GUILayout.BeginScrollView(panelScroll);
+            wrapped ??= new GUIStyle(GUI.skin.label) { wordWrap = true };
+            GUILayout.Label("GAKUNA   /   PPO V6.1   /   41209", GUI.skin.box);
+            bool paired = caseIndex < decisions.PairedCount;
+            int group = GUILayout.Toolbar(paired ? 0 : 1, new[] { "Decisions", "Six demos" }, GUILayout.Height(30));
+            if ((group == 0) != paired)
+            {
+                SelectDecision(paired ? decisions.PairedCount : 0, paired ? 0 : 1);
+                GUIUtility.ExitGUI();
+            }
+            int first = paired ? 0 : decisions.PairedCount;
+            int count = paired ? decisions.PairedCount : decisions.Cases.Count - first;
+            int choice = GUILayout.SelectionGrid(caseIndex - first, decisions.Cases.Skip(first).Take(count)
+                .Select(c => $"{c["id"]}   {c["name"]}").ToArray(), 1, GUILayout.Height(30 * count));
+            if (first + choice != caseIndex) { SelectDecision(first + choice, paired ? 1 : 0); GUIUtility.ExitGUI(); }
+            if (paired)
+            {
+                int step = GUILayout.Toolbar(phase, new[] {"Before", "After  +5 s"}, GUILayout.Height(30));
+                if (step != phase) { SelectDecision(caseIndex, step); GUIUtility.ExitGUI(); }
+                GUILayout.Label("Installed sensors", GUI.skin.box);
+                GUILayout.Label(phase == 0 ? "All links open. Air 29 C, Node 23 surface 30 C." : (string)entry["note"], wrapped);
+            }
+            else
+            {
+                GUILayout.Label("Five simulated thermal sensors / no prior frame", wrapped);
+                if (choice == 3) GUILayout.Label("Right stair access unknown.", wrapped);
+                if (choice == 4) GUILayout.Label("Node 23 surface reading is stale.", wrapped);
+            }
+            GUILayout.Space(5);
+            GUILayout.BeginHorizontal(GUI.skin.box);
+            GUILayout.Label("Node",GUILayout.Width(48));
+            if (paired) GUILayout.Label("Before",GUILayout.Width(70));
+            GUILayout.Label("Displayed");
+            GUILayout.Label("Air", GUILayout.Width(46));
+            GUILayout.EndHorizontal();
+            for (int i=0; i<5; i++)
+            {
+                var before = (string)initial["proposal"][i];
+                var now = (string)decision["proposal"][i];
+                var color = GUI.contentColor;
+                GUI.contentColor = now == "STOP" ? Blocked : before == now ? Color.white : Clear;
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(decisions.Nodes[i].Substring(5),GUILayout.Width(48));
+                if (paired) GUILayout.Label(before,GUILayout.Width(70));
+                GUILayout.Label(now);
+                GUILayout.Label($"{observation["nodes"][decisions.Nodes[i]]["air"]["value"]} C", GUILayout.Width(46));
+                GUILayout.EndHorizontal();
+                GUI.contentColor = color;
+            }
+            GUILayout.Label("Trace from node");
+            int selectedNode = GUILayout.Toolbar(focusNode,new[] {"11","12","21","22","23"});
+            if (selectedNode != focusNode) { focusNode = selectedNode; UpdateTrace(); GUIUtility.ExitGUI(); }
+            GUILayout.Label(string.Join("  >  ",DecisionPath()).Replace("floor1_","F1 ").Replace("floor2_","F2 ").Replace("_"," "),wrapped);
+            GUILayout.Label("Outcome   " + decision["states"][focusNode],wrapped);
+            GUILayout.Label("Face the sign to read LEFT / RIGHT. Red X = DOWN to middle stairs. Amber = provisional. Simulation only.",wrapped);
+            if (GUILayout.Button("Reset view")) (yaw, pitch, zoom) = (215, 31, 7.5f);
+            if (GUILayout.Button("Legacy graph demos (different policy)"))
+            {
+                decision = null;
+                drawnEpisode = -1;
+                panelScroll = Vector2.zero;
+                GUIUtility.ExitGUI();
+            }
+            GUILayout.EndScrollView();
+            GUILayout.EndArea();
+        }
+
         private void OnGUI()
         {
             if (agent == null || agent.Snapshot == null) return;
             float panelX = Screen.width - PanelWidth;
+            // The camera clears only the building viewport. Clear the sidebar on every redraw.
+            if (Event.current.type == EventType.Repaint)
+                Fill(new Rect(panelX, 0, PanelWidth, Screen.height), new Color32(22, 31, 45, 255));
             HandleOrbit(Event.current, panelX);
+            if (decision != null) { DecisionPanel(panelX); return; }
             foreach (int index in agent.Graph.Sensors)
             {
                 string node = agent.Graph.Ids[index];
@@ -233,6 +524,21 @@ namespace GaKuna.Simulation
                 : policyMode == 0 ? "PPO smoke checkpoint inference"
                 : policyMode == 2 ? "Manual next-hop decisions" : "Deterministic heuristic";
             GUILayout.Label(mode);
+            if (agent.DemoActive && GUILayout.Button("PPO V6.1  ·  Decision presets",GUILayout.Height(34)))
+            {
+                SelectDecision(0,1);
+                panelScroll = Vector2.zero;
+                GUIUtility.ExitGUI();
+            }
+            if (agent.DemoActive && GUILayout.Button("Run this demo with PPO V6.1 signs"))
+            {
+                decisions ??= new DecisionPresets();
+                SelectDecision(decisions.PairedCount + preset, 0);
+                focusNode = startIndex;
+                UpdateTrace();
+                panelScroll = Vector2.zero;
+                GUIUtility.ExitGUI();
+            }
             if (agent.DemoActive) DemoControls();
             GUILayout.Space(7);
             GUILayout.Label($"Episode {agent.EpisodeNumber}  |  {agent.ScenarioName}", wrapped);
@@ -359,6 +665,7 @@ namespace GaKuna.Simulation
 
         private void OnDestroy()
         {
+            decisions?.Dispose();
             if (lineMaterial != null) Destroy(lineMaterial);
             if (propMaterial != null) Destroy(propMaterial);
             foreach (var prop in (obstacles ?? Enumerable.Empty<Renderer>())
