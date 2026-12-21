@@ -1,0 +1,56 @@
+﻿case,start,archived_status,input_match,rerun_id,observed_path,expected_path,matches,discrepancy,evidence_file,reviewer_rating
+1,node_11,prototype,dashboard inputs match
+1,node_12,prototype,dashboard inputs match
+1,node_21,prototype,dashboard inputs match
+1,node_22,prototype,dashboard inputs match
+1,node_23,prototype,dashboard inputs match
+2,node_11,prototype,dashboard inputs match
+2,node_12,prototype,dashboard inputs match
+2,node_21,prototype,dashboard inputs match
+2,node_22,prototype,dashboard inputs match
+2,node_23,prototype,dashboard inputs match
+3,node_11,prototype,dashboard inputs match
+3,node_12,prototype,dashboard inputs match
+3,node_21,prototype,dashboard inputs match
+3,node_22,prototype,dashboard inputs match
+3,node_23,prototype,dashboard inputs match
+4,node_11,prototype,dashboard inputs match
+4,node_12,prototype,dashboard inputs match
+4,node_21,prototype,dashboard inputs match
+4,node_22,prototype,dashboard inputs match
+4,node_23,prototype,dashboard inputs match
+5,node_11,prototype,expired instead of blank
+5,node_12,prototype,expired instead of blank
+5,node_21,provisional,expired instead of blank
+5,node_22,provisional,expired instead of blank
+5,node_23,provisional,expired instead of blank
+6,node_11,no_route,dashboard inputs match
+6,node_12,no_route,dashboard inputs match
+6,node_21,no_route,dashboard inputs match
+6,node_22,no_route,dashboard inputs match
+6,node_23,no_route,dashboard inputs match
+7,node_11,prototype,dashboard inputs match
+7,node_12,prototype,dashboard inputs match
+7,node_21,prototype,dashboard inputs match
+7,node_22,prototype,dashboard inputs match
+7,node_23,prototype,dashboard inputs match
+8,node_11,prototype,dashboard inputs match
+8,node_12,prototype,dashboard inputs match
+8,node_21,prototype,dashboard inputs match
+8,node_22,prototype,dashboard inputs match
+8,node_23,prototype,dashboard inputs match
+9,node_11,prototype,expired instead of blank
+9,node_12,prototype,expired instead of blank
+9,node_21,prototype,expired instead of blank
+9,node_22,provisional,expired instead of blank
+9,node_23,provisional,expired instead of blank
+10,node_11,prototype,dashboard inputs match
+10,node_12,prototype,dashboard inputs match
+10,node_21,prototype,dashboard inputs match
+10,node_22,prototype,dashboard inputs match
+10,node_23,prototype,dashboard inputs match
+11,node_11,prototype,dashboard inputs match
+11,node_12,prototype,dashboard inputs match
+11,node_21,prototype,dashboard inputs match
+11,node_22,prototype,dashboard inputs match
+11,node_23,prototype,dashboard inputs match

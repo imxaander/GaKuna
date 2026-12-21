@@ -1,0 +1,201 @@
+Case,Category,Period,Active,Change after moves,Heat at final frame,Fire closures,Debris,Fault,Reachable emergency starts,Disconnected starts
+G001,normal,midday,False,,,,,,,
+G002,normal,morning,False,,,,,,,
+G003,normal,morning,False,,,,,,,
+G004,normal,midday,False,,,,,,,
+G005,normal,morning,False,,,,,,,
+G006,normal,midday,False,,,,,,,
+G007,normal,afternoon,False,,,,,,,
+G008,normal,morning,False,,,,,,,
+G009,normal,morning,False,,,,,,,
+G010,normal,afternoon,False,,,,,,,
+G011,normal,afternoon,False,,,,,,,
+G012,normal,midday,False,,,,,,,
+G013,normal,midday,False,,,,,,,
+G014,normal,midday,False,,,,,,,
+G015,normal,midday,False,,,,,,,
+G016,normal,afternoon,False,,,,,,,
+G017,normal,afternoon,False,,,,,,,
+G018,normal,morning,False,,,,,,,
+G019,normal,morning,False,,,,,,,
+G020,normal,afternoon,False,,,,,,,
+G021,fire,midday,True,,node_11 elevated,,,,5,0
+G022,fire,midday,True,,node_12 elevated,,,,5,0
+G023,fire,morning,True,,node_21 elevated,,,,5,0
+G024,fire,midday,True,,node_22 high,floor2_mid_stairs|node_22,,,5,0
+G025,fire,morning,True,,node_23 extreme,,,,5,0
+G026,fire,afternoon,True,,node_11 high,,,,5,0
+G027,fire,afternoon,True,,node_12 extreme,,,,5,0
+G028,fire,midday,True,,node_21 extreme,floor2_left_stairs|node_21,,,5,0
+G029,fire,midday,True,,node_22 extreme,,,,5,0
+G030,fire,midday,True,,node_23 high,,,,5,0
+G031,fire,midday,True,,node_11 elevated,,,,5,0
+G032,fire,afternoon,True,,node_12 high,floor1_hall_mid|node_12,,,5,0
+G033,fire,midday,True,,node_21 extreme,,,,5,0
+G034,fire,morning,True,,node_22 elevated,,,,5,0
+G035,fire,morning,True,,node_23 elevated,,,,5,0
+G036,fire,morning,True,,node_11 high,floor1_left_stairs|node_11,,,5,0
+G037,fire,midday,True,,node_12 extreme,,,,5,0
+G038,fire,morning,True,,node_21 extreme,,,,5,0
+G039,fire,midday,True,,node_22 elevated,,,,5,0
+G040,fire,afternoon,True,,node_23 elevated,node_22|node_23,,,5,0
+G041,fire,morning,True,,node_11 high,,,,5,0
+G042,fire,morning,True,,node_12 high,,,,5,0
+G043,fire,afternoon,True,,node_21 high,,,,5,0
+G044,fire,afternoon,True,,node_22 elevated,node_21|node_22,,,5,0
+G045,fire,afternoon,True,,node_23 high,,,,5,0
+G046,fire,morning,True,,node_11 high,,,,5,0
+G047,fire,midday,True,,node_12 extreme,,,,5,0
+G048,fire,afternoon,True,,node_21 elevated,floor2_left_stairs|node_21,,,5,0
+G049,fire,morning,True,,node_22 elevated,,,,5,0
+G050,fire,morning,True,,node_23 extreme,,,,5,0
+G051,fire,midday,True,,node_11 extreme,,,,5,0
+G052,fire,afternoon,True,,node_12 extreme,floor1_hall_mid|node_12,,,5,0
+G053,fire,afternoon,True,,node_21 elevated,,,,5,0
+G054,fire,morning,True,,node_22 high,,,,5,0
+G055,fire,afternoon,True,,node_23 extreme,,,,5,0
+G056,fire,afternoon,True,,node_11 elevated,floor1_hall_mid|node_11,,,5,0
+G057,fire,midday,True,,node_12 high,,,,5,0
+G058,fire,afternoon,True,,node_21 extreme,,,,5,0
+G059,fire,afternoon,True,,node_22 high,,,,5,0
+G060,fire,morning,True,,node_23 elevated,floor2_right_stairs|node_23,,,5,0
+G061,earthquake,midday,True,,,,floor1_exit|floor1_hall_mid,,0,5
+G062,earthquake,midday,True,,,,"floor1_left_stairs|node_11, floor1_left_stairs|floor2_left_stairs",,5,0
+G063,earthquake,morning,True,,,,floor1_hall_mid|node_12,,5,0
+G064,earthquake,midday,True,,,,"floor1_right_stairs|node_12, floor1_hall_mid|node_12",,4,1
+G065,earthquake,midday,True,,,,floor1_mid_stairs|floor2_mid_stairs,,5,0
+G066,earthquake,morning,True,,,,"floor1_hall_mid|node_11, floor1_exit|floor1_hall_mid",,0,5
+G067,earthquake,afternoon,True,,,,floor2_mid_stairs|node_22,,5,0
+G068,earthquake,morning,True,,,,"floor1_right_stairs|floor2_right_stairs, floor1_left_stairs|node_11",,5,0
+G069,earthquake,midday,True,,,,node_21|node_22,,5,0
+G070,earthquake,afternoon,True,,,,"floor1_left_stairs|floor2_left_stairs, floor1_right_stairs|floor2_right_stairs",,5,0
+G071,earthquake,morning,True,,,,floor2_left_stairs|node_21,,5,0
+G072,earthquake,morning,True,,,,"floor2_right_stairs|node_23, node_22|node_23",,4,1
+G073,earthquake,afternoon,True,,,,floor1_hall_mid|floor1_mid_stairs,,5,0
+G074,earthquake,morning,True,,,,"node_22|node_23, floor1_hall_mid|floor1_mid_stairs",,5,0
+G075,earthquake,afternoon,True,,,,floor1_exit|floor1_hall_mid,,0,5
+G076,earthquake,afternoon,True,,,,"floor1_left_stairs|node_11, floor1_left_stairs|floor2_left_stairs",,5,0
+G077,earthquake,morning,True,,,,floor1_hall_mid|node_12,,5,0
+G078,earthquake,morning,True,,,,"floor1_right_stairs|node_12, floor1_mid_stairs|floor2_mid_stairs",,5,0
+G079,earthquake,morning,True,,,,floor1_mid_stairs|floor2_mid_stairs,,5,0
+G080,earthquake,afternoon,True,,,,"floor1_hall_mid|node_11, floor1_hall_mid|floor1_mid_stairs",,5,0
+G081,earthquake,midday,True,,,,floor2_mid_stairs|node_22,,5,0
+G082,earthquake,afternoon,True,,,,"floor1_right_stairs|floor2_right_stairs, floor1_exit|floor1_hall_mid",,0,5
+G083,earthquake,afternoon,True,,,,node_21|node_22,,5,0
+G084,earthquake,afternoon,True,,,,"floor1_left_stairs|floor2_left_stairs, floor2_left_stairs|node_21",,5,0
+G085,earthquake,midday,True,,,,floor2_left_stairs|node_21,,5,0
+G086,earthquake,midday,True,,,,"floor2_right_stairs|node_23, floor2_left_stairs|node_21",,5,0
+G087,earthquake,afternoon,True,,,,floor1_hall_mid|floor1_mid_stairs,,5,0
+G088,earthquake,midday,True,,,,"node_22|node_23, floor2_mid_stairs|node_22",,5,0
+G089,earthquake,morning,True,,,,floor1_exit|floor1_hall_mid,,0,5
+G090,earthquake,afternoon,True,,,,"floor1_left_stairs|node_11, floor1_right_stairs|floor2_right_stairs",,5,0
+G091,earthquake,morning,True,,,,floor1_hall_mid|node_12,,5,0
+G092,earthquake,morning,True,,,,"floor1_right_stairs|node_12, floor1_mid_stairs|floor2_mid_stairs",,5,0
+G093,earthquake,midday,True,,,,floor1_mid_stairs|floor2_mid_stairs,,5,0
+G094,earthquake,morning,True,,,,"floor1_hall_mid|node_11, floor1_hall_mid|floor1_mid_stairs",,5,0
+G095,earthquake,midday,True,,,,floor2_mid_stairs|node_22,,5,0
+G096,earthquake,midday,True,,,,"floor1_right_stairs|floor2_right_stairs, floor2_mid_stairs|node_22",,5,0
+G097,earthquake,afternoon,True,,,,node_21|node_22,,5,0
+G098,earthquake,midday,True,,,,"floor1_left_stairs|floor2_left_stairs, floor1_hall_mid|floor1_mid_stairs",,5,0
+G099,earthquake,morning,True,,,,floor2_left_stairs|node_21,,5,0
+G100,earthquake,afternoon,True,,,,"floor2_right_stairs|node_23, floor1_hall_mid|node_12",,4,1
+G101,combined,midday,True,,node_11 high,,floor1_exit|floor1_hall_mid,,0,5
+G102,combined,morning,True,,node_12 extreme,,"floor1_left_stairs|node_11, floor1_left_stairs|floor2_left_stairs",,5,0
+G103,combined,afternoon,True,,node_21 high,,floor1_hall_mid|node_12,,5,0
+G104,combined,morning,True,,node_22 elevated,floor2_mid_stairs|node_22,"floor1_right_stairs|node_12, node_21|node_22",,3,2
+G105,combined,midday,True,,node_23 high,,floor1_mid_stairs|floor2_mid_stairs,,5,0
+G106,combined,afternoon,True,,node_11 high,,"floor1_hall_mid|node_11, floor1_left_stairs|node_11",,4,1
+G107,combined,midday,True,,node_12 extreme,,floor2_mid_stairs|node_22,,5,0
+G108,combined,midday,True,,node_21 high,floor2_left_stairs|node_21,"floor1_right_stairs|floor2_right_stairs, node_22|node_23",,4,1
+G109,combined,midday,True,,node_22 high,,node_21|node_22,,5,0
+G110,combined,midday,True,,node_23 high,,"floor1_left_stairs|floor2_left_stairs, floor1_left_stairs|node_11",,5,0
+G111,combined,morning,True,,node_11 extreme,,floor2_left_stairs|node_21,,5,0
+G112,combined,midday,True,,node_12 high,floor1_hall_mid|node_12,"floor2_right_stairs|node_23, floor1_mid_stairs|floor2_mid_stairs",,4,1
+G113,combined,morning,True,,node_21 high,,floor1_hall_mid|floor1_mid_stairs,,5,0
+G114,combined,afternoon,True,,node_22 elevated,,"node_22|node_23, floor1_hall_mid|node_11",,5,0
+G115,combined,morning,True,,node_23 elevated,,floor1_exit|floor1_hall_mid,,0,5
+G116,combined,midday,True,,node_11 extreme,floor1_left_stairs|node_11,"node_21|node_22, floor1_right_stairs|node_12",,4,1
+G117,combined,afternoon,True,,node_12 elevated,,floor1_hall_mid|node_12,,5,0
+G118,combined,afternoon,True,,node_21 high,,"floor1_right_stairs|node_12, floor1_right_stairs|floor2_right_stairs",,5,0
+G119,combined,morning,True,,node_22 extreme,,floor1_mid_stairs|floor2_mid_stairs,,5,0
+G120,combined,morning,True,,node_23 elevated,floor2_right_stairs|node_23,"floor1_hall_mid|node_11, floor1_hall_mid|node_12",,4,1
+G121,combined,midday,True,,node_11 extreme,,floor2_mid_stairs|node_22,,5,0
+G122,combined,morning,True,,node_12 extreme,,"floor1_right_stairs|floor2_right_stairs, floor2_left_stairs|node_21",,5,0
+G123,combined,morning,True,,node_21 elevated,,node_21|node_22,,5,0
+G124,combined,afternoon,True,,node_22 extreme,node_21|node_22,"floor1_left_stairs|floor2_left_stairs, floor2_mid_stairs|node_22",,4,1
+G125,combined,afternoon,True,,node_23 elevated,,floor2_left_stairs|node_21,,5,0
+G126,combined,midday,True,,node_11 high,,"floor2_right_stairs|node_23, floor1_hall_mid|floor1_mid_stairs",,5,0
+G127,combined,morning,True,,node_12 elevated,,floor1_hall_mid|floor1_mid_stairs,,5,0
+G128,combined,afternoon,True,,node_21 elevated,floor2_left_stairs|node_21,"node_22|node_23, floor2_right_stairs|node_23",,4,1
+G129,combined,morning,True,,node_22 extreme,,floor1_exit|floor1_hall_mid,,0,5
+G130,combined,midday,True,,node_23 elevated,,"floor1_left_stairs|node_11, floor1_hall_mid|node_12",,5,0
+G131,combined,morning,True,,node_11 high,,floor1_hall_mid|node_12,,5,0
+G132,combined,afternoon,True,,node_12 elevated,floor1_right_stairs|node_12,"floor1_left_stairs|floor2_left_stairs, floor1_hall_mid|node_11",,4,1
+G133,combined,morning,True,,node_21 extreme,,floor1_mid_stairs|floor2_mid_stairs,,5,0
+G134,combined,afternoon,True,,node_22 elevated,,"floor1_hall_mid|node_11, node_21|node_22",,3,2
+G135,combined,midday,True,,node_23 extreme,,floor2_mid_stairs|node_22,,5,0
+G136,combined,midday,True,,node_11 elevated,floor1_left_stairs|node_11,"floor1_right_stairs|floor2_right_stairs, floor1_exit|floor1_hall_mid",,0,5
+G137,combined,afternoon,True,,node_12 elevated,,node_21|node_22,,5,0
+G138,combined,afternoon,True,,node_21 high,,"floor1_left_stairs|floor2_left_stairs, floor1_right_stairs|node_12",,5,0
+G139,combined,afternoon,True,,node_22 extreme,,floor2_left_stairs|node_21,,5,0
+G140,combined,midday,True,,node_23 extreme,node_22|node_23,"floor2_right_stairs|node_23, floor1_exit|floor1_hall_mid",,0,5
+G141,dynamic,morning,True,1,node_11 high,,,,5,0
+G142,dynamic,morning,True,1,,,"floor1_left_stairs|node_11, floor1_right_stairs|floor2_right_stairs",,5,0
+G143,dynamic,morning,True,1,node_21 elevated,,floor1_hall_mid|node_12,,5,0
+G144,dynamic,afternoon,True,1,node_22 elevated,floor2_mid_stairs|node_22,,,5,0
+G145,dynamic,midday,True,1,,,floor1_mid_stairs|floor2_mid_stairs,,5,0
+G146,dynamic,afternoon,True,1,node_11 extreme,,"floor1_hall_mid|node_11, floor1_left_stairs|floor2_left_stairs",,5,0
+G147,dynamic,midday,True,1,node_12 extreme,,,,5,0
+G148,dynamic,afternoon,True,1,,,"floor1_right_stairs|floor2_right_stairs, floor1_left_stairs|node_11",,5,0
+G149,dynamic,midday,True,1,node_22 high,,node_21|node_22,,5,0
+G150,dynamic,afternoon,True,1,node_23 high,,,,5,0
+G151,dynamic,midday,True,1,,,floor2_left_stairs|node_21,,5,0
+G152,dynamic,morning,True,1,node_12 extreme,floor1_hall_mid|node_12,"floor2_right_stairs|node_23, floor2_mid_stairs|node_22",,5,0
+G153,dynamic,midday,True,1,node_21 high,,,,5,0
+G154,dynamic,afternoon,True,1,,,"node_22|node_23, floor1_hall_mid|floor1_mid_stairs",,5,0
+G155,dynamic,afternoon,True,1,node_23 elevated,,floor1_exit|floor1_hall_mid,,0,5
+G156,dynamic,morning,True,1,node_11 extreme,floor1_left_stairs|node_11,,,5,0
+G157,dynamic,midday,True,1,,,floor1_hall_mid|node_12,,5,0
+G158,dynamic,morning,True,1,node_21 high,,"floor1_right_stairs|node_12, floor1_right_stairs|floor2_right_stairs",,5,0
+G159,dynamic,midday,True,1,node_22 elevated,,,,5,0
+G160,dynamic,midday,True,1,,,"floor1_hall_mid|node_11, floor1_right_stairs|node_12",,5,0
+G161,dynamic,morning,True,1,node_11 extreme,,floor2_mid_stairs|node_22,,5,0
+G162,dynamic,afternoon,True,1,node_12 high,,,,5,0
+G163,dynamic,afternoon,True,1,,,node_21|node_22,,5,0
+G164,dynamic,morning,True,1,node_22 high,node_22|node_23,"floor1_left_stairs|floor2_left_stairs, floor2_mid_stairs|node_22",,4,1
+G165,dynamic,morning,True,1,node_23 elevated,,,,5,0
+G166,dynamic,afternoon,True,1,,,"floor2_right_stairs|node_23, floor2_mid_stairs|node_22",,5,0
+G167,dynamic,midday,True,1,node_12 elevated,,floor1_hall_mid|floor1_mid_stairs,,5,0
+G168,dynamic,afternoon,True,1,node_21 elevated,floor2_left_stairs|node_21,,,5,0
+G169,dynamic,morning,True,1,,,floor1_exit|floor1_hall_mid,,0,5
+G170,dynamic,midday,True,1,node_23 extreme,,"floor1_left_stairs|node_11, floor1_hall_mid|node_11",,5,0
+G171,degraded,morning,True,,node_11 extreme,,floor1_exit|floor1_hall_mid,stale_air,0,5
+G172,degraded,midday,True,,,,"floor1_left_stairs|node_11, floor1_right_stairs|floor2_right_stairs",missing_air,5,0
+G173,degraded,morning,True,,node_21 high,,floor1_hall_mid|node_12,thermal_loss_23,5,0
+G174,degraded,midday,True,,,,"floor1_right_stairs|node_12, floor1_left_stairs|floor2_left_stairs",unknown_open,5,0
+G175,degraded,morning,True,,node_23 high,,floor1_mid_stairs|floor2_mid_stairs,hidden_closure,5,0
+G176,degraded,afternoon,True,,,,"floor1_hall_mid|node_11, floor2_left_stairs|node_21",multiple_unknown,4,1
+G177,degraded,midday,True,,node_12 high,,floor2_mid_stairs|node_22,stale_air,5,0
+G178,degraded,afternoon,True,,,,"floor1_right_stairs|floor2_right_stairs, floor2_mid_stairs|node_22",missing_air,5,0
+G179,degraded,afternoon,True,,node_22 high,,node_21|node_22,thermal_loss_23,5,0
+G180,degraded,morning,True,,,,"floor1_left_stairs|floor2_left_stairs, floor1_hall_mid|node_11",unknown_open,4,1
+G181,degraded,morning,True,,node_11 high,,floor2_left_stairs|node_21,hidden_closure,5,0
+G182,degraded,morning,True,,,,"floor2_right_stairs|node_23, floor1_hall_mid|floor1_mid_stairs",multiple_unknown,5,0
+G183,degraded,afternoon,True,,node_21 high,,floor1_hall_mid|floor1_mid_stairs,stale_air,5,0
+G184,degraded,morning,True,,,,"node_22|node_23, floor1_hall_mid|floor1_mid_stairs",missing_air,5,0
+G185,degraded,afternoon,True,,node_23 extreme,,floor1_exit|floor1_hall_mid,thermal_loss_23,0,5
+G186,degraded,morning,True,,,,"floor1_left_stairs|node_11, node_21|node_22",unknown_open,4,1
+G187,degraded,afternoon,True,,node_12 high,,floor1_hall_mid|node_12,hidden_closure,5,0
+G188,degraded,midday,True,,,,"floor1_right_stairs|node_12, floor1_hall_mid|floor1_mid_stairs",multiple_unknown,5,0
+G189,degraded,midday,True,,node_22 high,,floor1_mid_stairs|floor2_mid_stairs,stale_air,5,0
+G190,degraded,midday,True,,,,"floor1_hall_mid|node_11, floor1_hall_mid|node_12",missing_air,5,0
+G191,degraded,midday,True,,node_11 extreme,,floor2_mid_stairs|node_22,thermal_loss_23,5,0
+G192,degraded,midday,True,,,,"floor1_right_stairs|floor2_right_stairs, node_21|node_22",unknown_open,5,0
+G193,degraded,afternoon,True,,node_21 elevated,,node_21|node_22,hidden_closure,5,0
+G194,degraded,midday,True,,,,"floor1_left_stairs|floor2_left_stairs, floor1_exit|floor1_hall_mid",multiple_unknown,0,5
+G195,degraded,morning,True,,node_23 elevated,,floor2_left_stairs|node_21,stale_air,5,0
+G196,degraded,morning,True,,,,"floor2_right_stairs|node_23, floor1_right_stairs|node_12",missing_air,5,0
+G197,degraded,midday,True,,node_12 elevated,,floor1_hall_mid|floor1_mid_stairs,thermal_loss_23,5,0
+G198,degraded,afternoon,True,,,,"node_22|node_23, floor1_left_stairs|floor2_left_stairs",unknown_open,5,0
+G199,degraded,afternoon,True,,node_22 extreme,,floor1_exit|floor1_hall_mid,hidden_closure,0,5
+G200,degraded,afternoon,True,,,,"floor1_left_stairs|node_11, node_22|node_23",multiple_unknown,5,0

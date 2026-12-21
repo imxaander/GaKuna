@@ -1,0 +1,1 @@
+﻿trial,session,scenario,floor,location,node,source,expected_sign,expected_voice,requested_sign,reported_sign,observed_sign,observed_voice,fps,trigger_frame,ack_frame,led_frame,audio_frame,timeout_s,failure_reason,distance_m,angle_deg,lighting,volume_pct,background_dBA,playback_dBA,evidence_file
