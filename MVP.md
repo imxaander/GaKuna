@@ -13,7 +13,7 @@ py -3.10 -m venv .venv
 .\.venv\Scripts\python.exe RPI_Server/GAKUNA_SERVER_V3.py
 ```
 
-Open http://127.0.0.1:8080 on the laptop. Only the laptop can reach the dashboard. Other local users on the same laptop can still issue requests. Use a controlled laptop account. The ESP32 connections use the laptop's network address on TCP 5001 and 8081. The device protocols lack authenticated identities. Restrict access to the supervised test network before connecting devices. Keep hardware off during software checks. Do not start two servers against the same ports or database.
+Open http://127.0.0.1:8080 on the laptop. For read-only access from this laptop, open the laptop IP URL printed at startup. Other devices are blocked. Restart after an IP change. Controls require localhost. Other local users on the same laptop can still issue requests. Use a controlled laptop account. The ESP32 connections use the laptop's network address on TCP 5001 and 8081. The device protocols lack authenticated identities. Restrict access to the supervised test network before connecting devices. Keep hardware off during software checks. Do not start two servers against the same ports or database.
 
 The package contains no real database, field records or firmware. A fresh extraction creates a new registry. To retain existing registration and power settings, stop the old server, back up the existing database and set GAKUNA_DATABASE_PATH to its absolute path before launch. Baseline CSVs are written in baseline_sessions beside the database. No rollback of firmware is needed. To revert, stop the new server and return to the previous installation and backup.
 

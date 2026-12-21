@@ -20,6 +20,17 @@ import GAKUNA_SERVER_V3 as server
 
 
 class DashboardTests(unittest.TestCase):
+    @patch.object(server, "LAN_ADDRESSES", {"192.168.7.54"})
+    def test_lan_viewing(self):
+        options = dict(base_url="http://192.168.7.54:8080", environ_base={"REMOTE_ADDR": "192.168.7.54"})
+        self.assertEqual(self.client.get("/", **options).status_code, 200)
+        self.assertEqual(self.client.get("/socket.io/?EIO=4&transport=polling", **options).status_code, 200)
+        self.assertEqual(self.client.post("/api/command", **options).status_code, 403)
+        with server.app.test_request_context("/", **options):
+            self.assertIn("error", server.on_send_command(None))
+        options["environ_base"]["REMOTE_ADDR"] = "192.168.7.20"
+        self.assertEqual(self.client.get("/", **options).status_code, 403)
+
     def test_occupied_device_port_fails_before_startup(self):
         with server.open_listener("127.0.0.1", 0, 1) as first:
             port = first.getsockname()[1]

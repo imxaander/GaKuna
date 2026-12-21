@@ -233,6 +233,34 @@ def run():
                             page.locator("#sim-png").click()
                         image.value.save_as(folder / f"preset-{index+1}-{mode}.png")
                     page.locator("#sim-algorithm").select_option("v2")
+            evidence = Path(__file__).resolve().parents[2] / "UnitySimulation/Artifacts/decision-unity.json"
+            unity = json.loads(evidence.read_bytes())
+            cases = json.loads(page.locator("#decision-cases").text_content())
+            assert [c["id"] for c in cases] == ["D1","D2","D3","D4"]
+            for case in cases:
+                for phase in (1, 0, 1):
+                    with page.expect_response("**/api/prototype/ppo-comparison") as response:
+                        if phase == 0:
+                            page.locator("#decision-before").click()
+                        elif page.locator("#sim-quick").input_value() == case["id"]:
+                            page.locator("#decision-after").click()
+                        else:
+                            page.locator('[data-decision="'+case["id"]+'"]').click()
+                    expect(page.locator("#sim-algorithm")).to_have_value("v61")
+                    expect(page.locator("#sim-start")).to_have_value("node_22")
+                    expected = unity["decisions"][case["id"]][phase]
+                    body = response.value.request.post_data_json
+                    assert body.pop("v61_previous", None) == (case["frames"][0] if phase else None)
+                    assert body == case["frames"][phase]
+                    plan = response.value.json()["v61"]
+                    assert plan["sha256"] == unity["source_checkpoint"]
+                    assert all(plan[k] == v for k,v in expected.items())
+                    expect(page.locator("#sim-png")).to_be_enabled()
+                    routes = page.evaluate("prototypeSimulation.result().routes")
+                    for i,n in enumerate(plan["nodes"]):
+                        assert routes[n]["action"] == expected["proposal"][i]
+                        assert routes[n]["points"] == expected["proposal_paths"][n]
+                        assert routes[n]["outcome"] == expected["states"][i]
             for width in [390, 1024, 1440]:
                 page.set_viewport_size({"width": width, "height": 920})
                 expect(page.locator("#sim-model canvas")).to_be_visible()

@@ -28,6 +28,11 @@ const GakunaSimulation = (() => {
     const pin = document.getElementById('v61-pin');
     const clearBaseline = document.getElementById('v61-clear');
     let baseline = null;
+    const decisions = JSON.parse(document.getElementById('decision-cases').textContent);
+    const decisionButtons = document.querySelectorAll('[data-decision]');
+    const detail = document.getElementById('decision-detail');
+    let phase = 1;
+    const decisionCase = () => decisions.find(c => c.id === preset.value);
     pin.onclick = () => {
       if (!latest || !report?.v61) return;
       baseline = latest.snapshot;
@@ -41,7 +46,7 @@ const GakunaSimulation = (() => {
       const final = algorithm.value === 'v61';
       const plan = final ? report?.v61 : report?.v5;
       const label = final ? 'PPO V6.1' : 'PPO V5';
-      document.getElementById('v61-tools').hidden = !final || !enabled.checked || !!replay;
+      document.getElementById('v61-tools').hidden = !final || !enabled.checked || !!replay || !!decisionCase();
       pin.disabled = !final || !plan || !!baseline;
       clearBaseline.disabled = !baseline;
       document.getElementById('v61-status').textContent = final && report && !plan ?
@@ -108,6 +113,7 @@ const GakunaSimulation = (() => {
           action: joint ? (reference ? plan.reference : plan.proposal)[index] : null};
       }
       return {...result, routes, fallback, ambient:v5 && plan.ambient_nodes.length > 0,
+        decisionPhase:decisionCase() ? (phase ? 'After +5 s' : 'Before') : '',
         rejected:joint && !reference && !plan.accepted};
     }
     algorithm.onchange = () => {
@@ -205,6 +211,7 @@ const GakunaSimulation = (() => {
           }
         }
         report = {snapshot:frame.snapshot, ...data};
+        if (decisionCase()) report.decision = {id:preset.value, phase:phase ? 'after' : 'before'};
         showComparison();
         comparisonState = 'Checkpoint unavailable';
         download.disabled = false;
@@ -255,6 +262,11 @@ const GakunaSimulation = (() => {
       replaySnapshot.hidden = !replay;
       algorithm.disabled = !!replay || !enabled.checked;
       quick.disabled = inputs.disabled;
+      decisionButtons.forEach(btn => {
+        btn.disabled = inputs.disabled;
+        btn.setAttribute('aria-pressed',String(btn.dataset.decision === preset.value));
+      });
+      if (detail) detail.hidden = !decisionCase() || inputs.disabled;
       inventory.disabled = inputs.disabled;
       quick.value = preset.value;
     }
@@ -272,6 +284,9 @@ const GakunaSimulation = (() => {
           ? 'Synthetic segment states: ' + segments.map(([id, state]) =>
             `${id.replace(/_/g, ' ').replace('|', ' ↔ ')}: ${state.toUpperCase()}`).join(' · ')
           : 'No simulated camera coverage.';
+        if (result.camera_simulation.segments['floor1_exit|floor1_hall_mid'] !== 'clear') {
+          cameraSummary.textContent += ' PPO V5 and V6.1 need a clear path through the exit. Try the Node 21 camera route preset.';
+        }
       }
       onChange();
       controls();
@@ -293,6 +308,8 @@ const GakunaSimulation = (() => {
       schedule();
     };
     const left = 'floor1_left_stairs|floor2_left_stairs';
+    const cameraRoute = ['floor2_left_stairs|node_21', left, 'floor1_left_stairs|node_11',
+      'floor1_hall_mid|node_11', 'floor1_exit|floor1_hall_mid'];
     const middle = 'floor1_mid_stairs|floor2_mid_stairs';
     const right = 'floor1_right_stairs|floor2_right_stairs';
     // Each case resets every input. Temperature pairs are air and surface in Celsius.
@@ -315,6 +332,13 @@ const GakunaSimulation = (() => {
       {name:'Expired blockage', start:21, camera:'stale'}
     ];
     for (const select of [quick, preset]) {
+      select.append(new Option('Node 21 camera route · PPO V6.1', 'camera-route'));
+      if (decisions.length) {
+        const group = document.createElement('optgroup');
+        group.label = 'Decision presets · PPO V6.1';
+        decisions.forEach(c => group.append(new Option(c.id+' · '+c.name, c.id)));
+        select.append(group);
+      }
       const group = document.createElement('optgroup');
       group.label = 'Validation (resets to graph)';
       validationCases.forEach(({name}, i) => {
@@ -325,7 +349,7 @@ const GakunaSimulation = (() => {
     }
     function loadValidation(test) {
       const start = document.getElementById('sim-start');
-      algorithm.value = 'graph';
+      algorithm.value = test.coverage ? 'v61' : 'graph';
       start.value = 'node_'+test.start;
       start.dispatchEvent(new Event('change'));
       const timestamp = Date.now()/1000;
@@ -340,8 +364,9 @@ const GakunaSimulation = (() => {
         segments[key] = test.links?.[key] ?? 'clear';
       });
       inputs.querySelectorAll('[data-sim-camera]').forEach((row,i) => {
-        row.querySelector('[data-sim-camera-segment]').value = i===0 && test.camera ? left : '';
-        row.querySelector('[data-sim-camera-observation]').value = i===0 && test.camera ? test.camera : 'unknown';
+        const segment = test.coverage?.[i] ?? (i===0 && test.camera ? left : '');
+        row.querySelector('[data-sim-camera-segment]').value = segment;
+        row.querySelector('[data-sim-camera-observation]').value = segment ? test.camera : 'unknown';
       });
       loadDemo({snapshot:{timestamp,nodes,segments}}, Boolean(test.camera));
     }
@@ -349,8 +374,28 @@ const GakunaSimulation = (() => {
       preset.value = quick.value;
       preset.dispatchEvent(new Event('change'));
     };
-    function loadDemo(demo, useCameras = false) {
-      baseline = null;
+    function loadDecision(c, step) {
+      if (!c || inputs.disabled || replay || hardwareLock) return;
+      phase = step;
+      preset.value = c.id;
+      algorithm.value = 'v61';
+      const start = document.getElementById('sim-start');
+      start.value = 'node_22';
+      start.dispatchEvent(new Event('change'));
+      document.getElementById('decision-note').textContent = step ? c.note :
+        'All links open. Air 29 °C at all nodes. Node 23 surface 30 °C.';
+      document.getElementById('decision-before').disabled = !step;
+      document.getElementById('decision-after').disabled = !!step;
+      loadDemo({snapshot:c.frames[step]}, false, step ? c.frames[0] : null);
+    }
+    decisionButtons.forEach(btn => btn.onclick = () =>
+      loadDecision(decisions.find(c => c.id === btn.dataset.decision),1));
+    if (detail) {
+      document.getElementById('decision-before').onclick = () => loadDecision(decisionCase(),0);
+      document.getElementById('decision-after').onclick = () => loadDecision(decisionCase(),1);
+    }
+    function loadDemo(demo, useCameras = false, prior = null) {
+      baseline = prior;
       const state = demo?.snapshot;
       cameraMode.checked = useCameras;
       mapReport.checked = false;
@@ -369,16 +414,18 @@ const GakunaSimulation = (() => {
       schedule();
     }
     preset.addEventListener('change', () => {
-      if (preset.value.startsWith('case-')) loadValidation(validationCases[Number(preset.value.slice(5))-1]);
+      if (decisionCase()) loadDecision(decisionCase(),1);
+      else if (preset.value === 'camera-route') loadValidation({start:21, camera:'CLEAR', coverage:cameraRoute});
+      else if (preset.value.startsWith('case-')) loadValidation(validationCases[Number(preset.value.slice(5))-1]);
       else if (preset.value !== '') loadDemo(demos[preset.value]);
-      else schedule();
+      else { baseline = null; schedule(); }
     });
     document.getElementById('reset-profile').addEventListener('click', () => {
       preset.value = '';
       loadDemo(null);
     });
     function snapshot() {
-      const timestamp = Date.now() / 1000;
+      const timestamp = decisionCase()?.frames[phase].timestamp ?? Date.now() / 1000;
       const nodes = {};
       const segments = {};
       inputs.querySelectorAll('[data-sim-node]').forEach(input => {
@@ -467,10 +514,13 @@ const GakunaSimulation = (() => {
     function schedule() {
       if (replay) return;
       if (!enabled.checked) baseline = null;
+      else if (decisionCase()) baseline = phase ? decisionCase().frames[0] : null;
       const aged = Array.from(inputs.querySelectorAll('[data-sim-node]'))
         .filter(field => field.value && Number(field.dataset.age) > 0)
         .map(field => field.dataset.simNode + ' ' + field.dataset.simSource + ' is ' + field.dataset.age + ' s old.');
       if (demos.length) note.textContent = [
+        decisionCase() ? 'Unity decision preset with installed sensor layout.' :
+        preset.value === 'camera-route' ? 'Five simulated cameras cover Node 21 to the exit. Change a CLEAR observation to BLOCKAGE to test the route.' :
         preset.value.startsWith('case-') ? 'Validation case with synthetic readings.' :
           preset.value === '' ? 'Custom simulation.' : 'Unity simulation with five synthetic thermal sensors.',
         preset.value === '3' ? 'Right stairs are unknown to the router.' : '',

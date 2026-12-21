@@ -8,6 +8,7 @@ Access dashboard at: http://<pi-ip>:8080
 """
 
 import json
+from functools import wraps
 import math
 import os
 import re
@@ -23,7 +24,7 @@ from urllib.parse import urlparse
 
 import cv2
 import numpy as np
-from flask import Flask, render_template_string, jsonify, request, Response
+from flask import Flask, render_template_string, jsonify, request, Response, has_request_context
 from flask_socketio import SocketIO, emit
 import scenario_recording
 import verified_control
@@ -52,17 +53,35 @@ socketio = SocketIO(
 )
 
 
+def dashboard_addresses():
+    try:
+        addresses = socket.gethostbyname_ex(socket.gethostname())[2]
+    except OSError:
+        return set()
+    return {ip for ip in addresses if re.match(r"^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)", ip)}
+
+
+LAN_ADDRESSES = dashboard_addresses()
+
+
 def local_dashboard(environ, start_response):
     # Apply the same boundary to Flask and Socket.IO without trusting proxy headers.
     host = environ.get("HTTP_HOST", "").lower()
     origin = environ.get("HTTP_ORIGIN")
-    if (environ.get("REMOTE_ADDR") not in ("127.0.0.1", "::1") or
-            not re.fullmatch(r"(localhost|127\.0\.0\.1)(:[0-9]+)?", host) or
+    peer = environ.get("REMOTE_ADDR")
+    local = peer in ("127.0.0.1", "::1") and re.fullmatch(r"(localhost|127\.0\.0\.1)(:[0-9]+)?", host)
+    address = host.split(":")[0]
+    lan = (address in LAN_ADDRESSES and host == address + ":8080" and
+           peer == address)
+    if (not (local or lan) or
             (origin and origin != "http://" + host) or
             (environ.get("HTTP_SEC_FETCH_SITE") == "cross-site" and
              (environ.get("REQUEST_METHOD") != "GET" or environ.get("PATH_INFO") != "/"))):
         start_response("403 Forbidden", [("Content-Type", "text/plain")])
-        return [b"Use the laptop dashboard at http://127.0.0.1:8080/"]
+        return [b"Dashboard access denied."]
+    if lan and environ.get("REQUEST_METHOD") not in ("GET", "HEAD") and environ.get("PATH_INFO") != "/socket.io/":
+        start_response("403 Forbidden", [("Content-Type", "application/json")])
+        return [b'{"error":"Laptop IP viewing only. Use localhost for controls."}']
     return dashboard_transport(environ, start_response)
 
 
@@ -1612,9 +1631,17 @@ def index():
             demos = [{"name": case["name"], "snapshot": case["snapshot"]} for case in json.load(stream)]
     except (OSError, ValueError, KeyError, TypeError):
         demos = []
+    try:
+        with open(os.path.join(os.path.dirname(demo_path), "DecisionCases.json"), encoding="utf8") as stream:
+            bundle = json.load(stream)
+        decisions = [dict(id=c["id"], name=c["name"], note=c["note"],
+                          frames=[f["snapshot"] for f in c["frames"]]) for c in bundle["cases"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        decisions = []
     return render_template_string(
         HTML_TEMPLATE,
         demos=demos,
+        decisions=decisions,
         nodes=node_snapshot(),
         sound_tracks=SOUND_TRACKS,
         sign_preview_map=SIGN_PREVIEW_MAP,
@@ -2365,7 +2392,17 @@ def on_connect():
     with device_cache_lock:
         emit('devices_update', device_cache)
 
+def local_control(handler):
+    @wraps(handler)
+    def checked(*args, **kwargs):
+        if has_request_context() and request.remote_addr not in ("127.0.0.1", "::1"):
+            return {"error": "Use localhost for controls", "results": {}}
+        return handler(*args, **kwargs)
+    return checked
+
+
 @socketio.on('resume_override')
+@local_control
 def on_resume_override(data):
     node_id = data.get("node_id") if isinstance(data, dict) else None
     node = get_node(node_id) if isinstance(node_id, str) else None
@@ -2378,6 +2415,7 @@ def on_resume_override(data):
     return {"results": {node.id: sent}}
 
 @socketio.on('send_command')
+@local_control
 def on_send_command(data):
     if not isinstance(data, dict) or not isinstance(data.get("command"), str):
         return {"error": "Expected a sign command", "results": {}}
@@ -2396,6 +2434,7 @@ def on_send_command(data):
     return {"results": results}
 
 @socketio.on('play_sound')
+@local_control
 def on_play_sound(data):
     if not isinstance(data, dict):
         return
@@ -2409,10 +2448,12 @@ def on_play_sound(data):
     return {"results": {node.id: node.send_sound(track) for node in target_nodes if node}}
 
 @socketio.on('clear_override')
+@local_control
 def on_clear_override(data):
     return {"results": release_overrides(data.get("node_id") if isinstance(data, dict) else None)}
 
 @socketio.on('toggle_camera')
+@local_control
 def on_toggle_camera(data):
     if not isinstance(data, dict):
         return
@@ -2468,6 +2509,11 @@ HTML_TEMPLATE = """
   .tab-panel { display: none; }
   #tab-simulation .map-card {max-width:1320px;margin:auto}
   #tab-simulation .sim-controls {margin:12px 0}
+  #decision-tools [aria-pressed="true"], #decision-detail button:disabled {
+    background:var(--accent); color:#102335; border-color:var(--accent); opacity:1;
+  }
+  #decision-detail {margin-bottom:12px; font-size:13px; line-height:1.6}
+  #decision-note {margin-left:8px}
   #tab-simulation label {max-width:100%}
   #tab-simulation select {max-width:100%;padding:6px;border-radius:6px}
   #sim-banner {font-weight:600;margin:10px 0;overflow-wrap:anywhere}
@@ -2981,6 +3027,20 @@ HTML_TEMPLATE = """
     <section class="map-card">
       <p class="eyebrow">SIMULATION ONLY / NO DEVICE COMMANDS</p>
       <h2>Evacuation simulation</h2>
+      <script type="application/json" id="decision-cases">{{ decisions | tojson }}</script>
+      {% if decisions %}
+      <div class="model-tools sim-controls" id="decision-tools">
+        <strong>Unity · PPO V6.1</strong>
+        {% for c in decisions %}
+        <button class="model-tool-btn" type="button" disabled data-decision="{{ c.id }}">{{ c.id }} · {{ c.name }}</button>
+        {% endfor %}
+      </div>
+      <div id="decision-detail" hidden>
+        <button class="model-tool-btn" type="button" id="decision-before">Before</button>
+        <button class="model-tool-btn" type="button" id="decision-after">After +5 s</button>
+        <span id="decision-note" role="status"></span>
+      </div>
+      {% endif %}
       <div class="model-tools sim-controls">
         <label>Scenario <select id="sim-quick">
           <option value="">Custom inputs</option>
@@ -3733,6 +3793,7 @@ HTML_TEMPLATE = """
     const preset = document.getElementById('unity-preset');
     const scenario = prototypeSimulation.replaying() ? 'Replay' : preset.selectedOptions[0].textContent;
     const heading = [scenario, model, data?.ambient ? 'PROVISIONAL DHT22' : '',
+      data?.decisionPhase || '',
       model==='PPO V6.1' ? 'SIMULATION ONLY' : '',
       (model.includes('raw') || model==='PPO V5' || model==='PPO V6.1') && data?.rejected ? 'REJECTED' : '', independent ? 'Independent starts' : '', data?.fallback ? 'REFERENCE FALLBACK' : '',
       buildingRouteNodeId ? 'Node '+buildingRouteNodeId.slice(-2) : 'All starts'].filter(Boolean).join(' | ');
@@ -6120,10 +6181,12 @@ if __name__ == '__main__':
     print("  GaKuna Server Starting")
     print("=" * 50)
     print("  Dashboard:  http://127.0.0.1:8080")
+    for address in sorted(LAN_ADDRESSES):
+        print(f"  Laptop IP viewing: http://{address}:8080")
     print(f"  ESP32 TCP:  0.0.0.0:{ESP32_SERVER_PORT}")
     print(f"  ESP32-CAM stream: 0.0.0.0:{CAMERA_STREAM_PORT}")
     print(f"  Focal Len:  {FOCAL_LENGTH:.1f}px")
     print(f"  Cameras:    {len([c for c in camera_snapshot() if c.enabled])} active")
     print("=" * 50)
 
-    socketio.run(app, host='127.0.0.1', port=8080, debug=False, allow_unsafe_werkzeug=True)
+    socketio.run(app, host='0.0.0.0' if LAN_ADDRESSES else '127.0.0.1', port=8080, debug=False, allow_unsafe_werkzeug=True)
