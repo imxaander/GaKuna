@@ -7,7 +7,7 @@ import sys
 import tempfile
 import threading
 import time
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright, expect
@@ -71,6 +71,56 @@ def check_streams(browser, server, jpeg):
         stop.set()
 
 
+def check_demo_socket(browser, server):
+    """Exercise the real dashboard transport with a protocol 3 bench board."""
+    from werkzeug.serving import make_server, WSGIRequestHandler
+
+    class QuietHandler(WSGIRequestHandler):
+        def log_request(self, *args, **kwargs):
+            pass
+
+    board = server.NodeState({"id":"node_11", "name":"Bench", "ip":"DHCP", "port":5001})
+    board.connected, board.conn = True, Mock()
+    report = dict(control_protocol=3, system_on=True, control_armed=False, control_sign="STOP",
+                  audio_ready=True, sign_ack=0, sound_ack=0)
+    with patch.multiple(server, nodes={board.id:board}, cameras={}, system_enabled=True,
+                        hardware_enabled=False, hardware_mode="graph", demo_session=None):
+        http = make_server("127.0.0.1", 0, server.app, threaded=True, request_handler=QuietHandler)
+        threading.Thread(target=http.serve_forever,daemon=True).start()
+        page = browser.new_page()
+        page.on("dialog", lambda dialog: dialog.accept())
+        try:
+            page.goto(f"http://127.0.0.1:{http.server_port}/")
+            page.locator("#sim-tab").click()
+            page.locator("#sim-quick").select_option("case-01")
+            send = page.locator("#demo-send")
+            expect(send).to_be_enabled()
+            board.last_seen_epoch = time.time()
+            board.update_control_report(report)
+            send.click()
+            expect(page.locator("#demo-status")).to_contain_text("1 of 5 boards selected")
+            board.conn.sendall.assert_called_with(b"ARM_TEST\n")
+            report.update(control_armed=True)
+            board.update_control_report(report)
+            server.control_cycle()
+            board.conn.sendall.assert_called_with(b"SET:1:LEFT\n")
+            board.update_control_report(dict(report,control_sign="LEFT",sign_ack=1))
+            server.control_cycle()
+            expect(page.locator('[data-board="node_11"]')).to_have_text("LEFT confirmed")
+            page.locator("#sim-quick").select_option("case-06")
+            expect(send).to_be_enabled()
+            server.control_cycle()
+            assert board.current_sign == "LEFT"
+            page.locator("#demo-stop").click()
+            expect(page.locator("#demo-stop")).to_be_disabled()
+            board.conn.sendall.assert_called_with(b"DISARM_TEST\n")
+            assert not server.hardware_enabled
+        finally:
+            page.close()
+            http.shutdown()
+            http.server_close()
+
+
 def run():
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     import GAKUNA_SERVER_V3 as server
@@ -114,6 +164,7 @@ def run():
                 window.io = () => ({connected:true, on(){}, timeout(){return this},
                   emit(event, data, done) {
                     window.sent.push({event, data});
+                    if(event==='start_sign_demo') return done(null, {targets:Object.keys(data.preview)});
                     done(null, {results:{[data.node_id]:true}});
                   }});
             """)
@@ -142,11 +193,80 @@ def run():
         if importlib.util.find_spec("onnx"):
             page.locator("#sim-tab").click()
             page.locator("#simulation-enabled").check()
+            expect(page.locator("#sim-lamps .lit")).to_have_count(5)
+            # Every case must produce exactly the sign vector accepted by the demo server.
+            send = page.locator("#demo-send")
+            for case in range(1,17):
+                page.locator("#sim-quick").select_option(f"case-{case:02}")
+                expect(send).to_be_enabled()
+                frame_data = page.evaluate("prototypeSimulation.demoFrame()")
+                assert frame_data["preview"] == server.demo_signs(frame_data["snapshot"])
+            page.locator("#demo-reset").click()
+            page.get_by_label("Node 11 air", exact=True).fill("42")
+            page.get_by_label("Node 11 thermal", exact=True).fill("70")
+            page.locator("#demo-cameras").check()
+            page.get_by_label("Node 11 coverage", exact=True).select_option("floor1_left_stairs|floor2_left_stairs")
+            page.get_by_label("Node 11 detection", exact=True).select_option("BLOCKAGE")
+            page.locator("#demo-run").click()
+            expect(send).to_be_enabled()
+            assert not page.evaluate("window.sent.length")
+            page.once("dialog", lambda dialog: dialog.accept())
+            send.click()
+            message = page.evaluate("window.sent.pop()")
+            assert message["event"] == "start_sign_demo"
+            data = message["data"]["snapshot"]
+            assert data["nodes"]["node_11"]["thermal"]["value"] == 70
+            assert data["nodes"]["node_11"]["air"]["value"] == 42
+            assert data["camera_observations"][0]["detections"][0]["class"] == "BLOCKAGE"
+            page.locator("#demo-reset").click()
+            expect(page.locator("#sim-lamps .lit")).to_have_count(5)
+            # Manual shortcuts must drive the same graph as the synthetic validation cases.
+            lamps = page.locator("#sim-lamps b")
+            clear_case = page.locator("#sim-clear-case")
+            def route_snapshot():
+                expect(page.locator("#sim-png")).to_be_enabled()
+                return page.evaluate("prototypeSimulation.result().routes")
+
+            original = route_snapshot()
+            page.locator("#sim-heat").click()
+            heated = route_snapshot()
+            assert heated != original
+            page.locator("#sim-cool").click()
+            assert route_snapshot() == original
+            page.locator("#sim-quick").select_option("case-02")
+            assert route_snapshot() == heated
+            clear_case.click()
+            middle = page.locator('[data-quick-link="middle"]')
+            middle.select_option("blocked")
+            closed = route_snapshot()
+            page.locator("#sim-quick").select_option("case-10")
+            assert route_snapshot() == closed
+            expect(middle).to_have_value("blocked")
+            page.locator('[data-quick-link="exit"]').select_option("blocked")
+            expect(lamps).to_have_text(["STOP"] * 5)
+            page.locator("#sim-quick").select_option("case-14")
+            expect(middle).to_be_disabled()
+            expect(lamps).to_have_text(["Unlit"] * 5)
+            clear_case.click()
+            expect(middle).to_be_enabled()
+            assert route_snapshot() == original
+            page.locator("#sim-algorithm").select_option("v61")
+            middle.select_option("blocked")
+            page.locator("#sim-heat-target").select_option("12,23")
+            page.locator("#sim-heat").click()
+            custom = route_snapshot()
+            expect(lamps).to_have_text([row["action"] for row in custom.values()])
+            assert custom["node_22"]["action"] == "RIGHT"
+            page.locator("#sim-algorithm").select_option("graph")
+            clear_case.click()
+            assert route_snapshot() == original
+            assert not page.evaluate("window.sent.length")
+            page.locator("#sim-edit").click()
             demos = json.loads(page.locator("#unity-demos").text_content())
             assert len(demos) == 6
             for index, demo in enumerate(demos):
                 with page.expect_response("**/api/prototype/simulated-routes") as pending:
-                    page.locator("#unity-preset").select_option(str(index))
+                    page.locator("#sim-quick").select_option(str(index))
                 response = pending.value
                 assert response.ok
                 actual = response.request.post_data_json
@@ -159,7 +279,7 @@ def run():
                 assert actual == expected, demo["name"]
             page.locator("#reset-profile").click()
             expect(page.locator("[data-air-only]:checked")).to_have_count(4)
-            page.locator("#unity-preset").select_option("0")
+            page.locator("#sim-quick").select_option("0")
             page.locator("#sim-start").select_option("node_21")
             with page.expect_response("**/api/prototype/ppo-comparison") as response:
                 page.locator("#sim-algorithm").select_option("v2")
@@ -204,10 +324,10 @@ def run():
             assert response.value.json()["v61"]["previous"] is None
             page.locator("#v61-pin").click()
             with page.expect_response("**/api/prototype/ppo-comparison") as response:
-                page.locator("#unity-preset").select_option("1")
+                page.locator("#sim-quick").select_option("1")
             assert response.value.json()["v61"]["previous"] is None
             with page.expect_response("**/api/prototype/ppo-comparison"):
-                page.locator("#unity-preset").select_option("0")
+                page.locator("#sim-quick").select_option("0")
             page.locator("#sim-algorithm").select_option("v5")
             with page.expect_response("**/api/prototype/ppo-comparison") as response:
                 page.locator("#sim-inventory").click()
@@ -453,6 +573,7 @@ def run():
         assert not errors, errors
         page.close()
         check_streams(browser, server, jpeg)
+        check_demo_socket(browser, server)
         browser.close()
         print("Dashboard checks passed at 1440, 1024 and 390 pixels")
 

@@ -2630,7 +2630,50 @@ HTML_TEMPLATE = """
   #decision-note {margin-left:8px}
   #tab-simulation label {max-width:100%}
   #tab-simulation select {max-width:100%;padding:6px;border-radius:6px}
-  #sim-banner {font-weight:600;margin:10px 0;overflow-wrap:anywhere}
+  #sim-banner {font-size:13px;margin:8px 0;overflow-wrap:anywhere}
+  #sim-custom {border:1px solid var(--border);border-radius:10px;min-width:0;margin:8px 0;padding:10px 12px}
+  #sim-workspace {display:grid;grid-template-columns:308px minmax(0,1fr);gap:18px}
+  #sim-custom .model-tools {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  #sim-custom select,#sim-custom label {min-width:0;width:100%}
+  #sim-custom #sim-heat-location {grid-column:1/-1}
+  #sim-custom button {padding:8px 5px}
+  #sim-workspace #sim-custom {margin:0}
+  #sim-workspace #sim-banner {margin-top:0}
+  #sim-workspace #sim-model #building-model-canvas {height:clamp(325px,36vw,540px)}
+  #sim-workspace #v61-tools {font-size:12px;line-height:1.5;margin-top:10px}
+  #sim-workspace #v61-status {display:block;margin-top:5px}
+  #sim-workspace #sim-model .map-header {margin-bottom:6px}
+  @media(max-width:920px) {
+    #sim-workspace {grid-template-columns:minmax(0,1fr);gap:10px}
+    #sim-workspace #sim-model #building-model-canvas {height:clamp(300px,55vw,480px)}
+  }
+  #sim-custom label {display:grid;gap:4px;font-size:12px;color:var(--muted)}
+  #sim-custom select,#sim-quick,#sim-algorithm,#sim-start {background:var(--surface2);color:var(--text);border:1px solid var(--border)}
+  #sim-custom button:disabled {opacity:.5;cursor:default}
+  #sim-custom #sim-clear-case {border-color:var(--accent);color:var(--text);font-weight:600}
+  #sim-help {font-size:12px;line-height:1.5;margin:8px 0 0}
+  #demo-panel {margin:12px 0 18px}
+  #demo-panel p {font-size:13px;color:var(--muted);margin:8px 0}
+  #demo-panel #demo-status {color:var(--text);font-weight:600}
+  #demo-table {width:100%;border-collapse:collapse;text-align:left;font-size:13px}
+  #demo-table td,#demo-table th {padding:5px;border-bottom:1px solid var(--border)}
+  #demo-table input,#demo-table select {background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:6px}
+  #demo-table input {width:80px}
+  #demo-table select {width:100%;min-width:120px;max-width:240px}
+  #demo-panel :disabled {opacity:.55}
+  #demo-panel #demo-send:enabled {background:#176746;color:white}
+  #demo-panel #demo-stop:enabled {background:#a62936;color:white}
+  #sim-lamps {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-bottom:10px}
+  #sim-lamps:empty {display:none}
+  #sim-lamps span {text-align:center;font-size:12px;background:var(--surface2);border-radius:6px;padding:6px 2px}
+  #sim-lamps b {display:block;font-size:13px;margin-top:3px}
+  #sim-lamps .lit {background:#176746;color:white}
+  #sim-lamps .stop {background:#a62936;color:white}
+  #sim-lamps .tentative {background:#805809;color:white}
+  @media(max-width:600px) {
+    #tab-simulation #decision-tools {display:none} /* same cases in Scenario */
+    #sim-lamps span,#sim-lamps b {font-size:10px}
+  }
   #v5-summary {overflow:auto; margin:8px 0}
   #v5-summary table {width:100%; text-align:center; border-collapse:collapse}
   #v5-summary th,#v5-summary td {padding:5px 8px; border-bottom:1px solid #8495a84d}
@@ -2638,7 +2681,6 @@ HTML_TEMPLATE = """
   #v5-summary .different {background:#f0a42040;font-weight:bold}
   #sim-model .building-model-hint,#sim-model #live-routing-status,
   #sim-model label:has(#building-live-route) {display:none}
-  #sim-model #building-model-canvas {height:clamp(360px,48vw,640px)}
   #sim-model #route-sign-preview {display:none}
   .tab-panel.active { display: block; }
 
@@ -3139,8 +3181,10 @@ HTML_TEMPLATE = """
 
   <div class="tab-panel" id="tab-simulation">
     <section class="map-card">
-      <p class="eyebrow">SIMULATION ONLY / NO DEVICE COMMANDS</p>
-      <h2>Evacuation simulation</h2>
+      <p class="eyebrow">PREVIEW BY DEFAULT / SUPERVISED BENCH TEST</p>
+      <div class="model-tools"><h2>Evacuation simulation</h2>
+        <label class="model-explode-toggle"><input id="simulation-enabled" type="checkbox"> Simulation enabled</label>
+      </div>
       <script type="application/json" id="decision-cases">{{ decisions | tojson }}</script>
       {% if decisions %}
       <div class="model-tools sim-controls" id="decision-tools">
@@ -3174,25 +3218,61 @@ HTML_TEMPLATE = """
           {% for n in ['11','12','21','22','23'] %}<option value="node_{{ n }}">Node {{ n }}</option>{% endfor %}
         </select></label>
         <button class="model-tool-btn" onclick="captureAngle()">Rear view</button>
-        <button class="model-tool-btn" id="sim-inventory" title="Keep the current air readings and passages. Remove thermal readings at unequipped nodes.">Apply installed sensors</button>
         <button class="model-tool-btn" id="sim-png" onclick="saveSimulationImage()" disabled>Save PNG</button>
       </div>
+      <section id="demo-panel">
+        <div class="model-tools">
+          <button type="button" class="model-tool-btn" id="demo-reset">Reset all</button>
+          <button type="button" class="model-tool-btn" id="demo-run">Run simulation</button>
+          <button type="button" class="model-tool-btn" id="demo-send" disabled>Send to hardware</button>
+          <button type="button" class="model-tool-btn" id="demo-stop" disabled>Stop hardware test</button>
+          <label><input type="checkbox" id="demo-cameras"> Use simulated cameras</label>
+        </div>
+        <p id="demo-status" role="status"></p>
+        <div style="overflow-x:auto">
+          <table id="demo-table">
+            <thead><tr><th>Node</th><th>Air &deg;C</th><th>Thermal &deg;C</th><th>Camera coverage</th><th>Detection</th><th>Preview</th><th>Board</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p id="demo-hint"></p>
+      </section>
+      <div id="sim-workspace">
+      <div>
+      <fieldset id="sim-custom" disabled>
+        <div class="model-tools">
+          <button type="button" class="model-tool-btn" id="sim-clear-case" title="Reset simulated temperatures to 25 °C air and 30 °C surface, clear all 14 links and remove pinned history.">New clear case</button>
+          <button type="button" class="model-tool-btn" id="sim-edit">Edit all inputs</button>
+          {% for key,title in [('left','Left stairs'),('middle','Middle stairs'),('right','Right stairs'),('exit','Exit passage')] %}
+          <label>{{ title }}<select data-quick-link="{{ key }}"></select></label>
+          {% endfor %}
+          <label id="sim-heat-location">Heat location<select id="sim-heat-target">
+            <option value="11,21">Left side</option><option value="12,23">Right side</option>
+            {% for n in ['11','12','21','22','23'] %}<option value="{{ n }}">Node {{ n }}</option>{% endfor %}
+          </select></label>
+          <button type="button" class="model-tool-btn" id="sim-heat">Add heat</button>
+          <button type="button" class="model-tool-btn" id="sim-cool">Reset heat</button>
+        </div>
+        <p id="sim-help" role="status"></p>
+      </fieldset>
       <div id="v61-tools" hidden>
         <button type="button" class="model-tool-btn" id="v61-pin" disabled>Pin starting conditions</button>
         <button type="button" class="model-tool-btn" id="v61-clear" disabled>Clear baseline</button>
         <span id="v61-status" role="status"></span>
       </div>
-      <p class="model-path-status">V6.1 and V5 show the five proposed signs. Dashed paths are tentative. V1 and V2 use independent starts. Only V3B checked mode substitutes a reference plan.</p>
+      </div>
+      <div>
       <p id="sim-banner" role="status"></p>
-      <div id="v5-summary" hidden></div>
+      <div id="sim-lamps" aria-label="Simulated signs"></div>
+      <p class="model-path-status" id="sim-legend"></p>
       <div id="sim-model"></div>
+      </div>
+      </div>
+      <div id="v5-summary" hidden></div>
       <div id="sim-controls">
-        <details class="simulation-panel" open>
-          <summary>Simulated hazard routing</summary>
-          <p>Display-only simulation overrides live route and heatmap inputs while enabled. Values are not live readings and do not control signs or audio.
-            Segment states are assumptions, not verified safety information.</p>
-          <p>Simulated LEFT and RIGHT are read from the front of each model sign. Node 22’s straight-ahead stair route has no matching sign segment. Outside simulation the signs show fresh device reports, which do not verify physical outputs.</p>
-          <label><input id="simulation-enabled" type="checkbox"> Enable simulated route overlay</label>
+        <details class="simulation-panel" id="sim-advanced">
+          <summary>All inputs, camera reports, comparisons and recordings</summary>
+          <p>LEFT and RIGHT face the viewer of each sign. The red cross at Node 22 represents DOWN to the middle stairs. Amber arrows are tentative. V1 and V2 use independent starts. Only V3B checked mode substitutes a reference plan.</p>
           <details>
             <summary>PPO vs. hazard-aware routing</summary>
             <p>Simulation only. V6.1 uses the pinned starting conditions when available. Other comparisons start without previous actions. Recordings replay the hazard-aware graph. JSON includes V5 and V6.1 proposals and sign references.</p>
@@ -3202,14 +3282,7 @@ HTML_TEMPLATE = """
           </details>
           <fieldset id="simulation-inputs" disabled>
             <script type="application/json" id="unity-demos">{{ demos | tojson }}</script>
-            <label>Unity scenario
-              <select id="unity-preset" style="width:100%;max-width:100%">
-                <option value="">Custom inputs</option>
-                {% for demo in demos %}
-                <option value="{{ loop.index0 }}">{{ loop.index }}. {{ demo.name }}</option>
-                {% endfor %}
-              </select>
-            </label>
+            <button type="button" class="model-tool-btn" id="sim-inventory" title="Keep air readings and passages. Remove surface readings from unequipped nodes.">Apply installed sensors</button>
             <button type="button" id="reset-profile">Restore installed sensor defaults</button>
             <p id="preset-note" role="status">{% if demos %}Unity presets simulate thermal sensors at all five nodes.{% else %}Unity presets unavailable. Check DemoEpisodes.json.{% endif %}</p>
             <div class="simulation-readings">
@@ -3679,9 +3752,10 @@ HTML_TEMPLATE = """
       <label for="hardware-mode">Automatic sign routing</label>
       <select id="hardware-mode" disabled>
         <option value="graph">Deterministic live routing</option>
+        <option value="demo" disabled hidden>Simulation bench test</option>
         <option value="v5">Verified PPO V5 · supervised test</option>
       </select>
-      <p>V5 checks all five actions against the deterministic sign reference. Incomplete heat or passage evidence can leave all signs at STOP. Simulation inputs and DHT22-only fallback cannot authorize arrows.</p>
+      <p>V5 checks all five actions against the deterministic sign reference. Incomplete heat or passage evidence can leave all signs at STOP. Live routing ignores simulation inputs. Bench tests are separate.</p>
       <a href="/api/hardware-control/v5-log" download>Download V5 test log (JSON)</a>
       <label><input type="checkbox" role="switch" id="hardware-switch" onchange="changeHardware(this)" disabled>
         Enable physical signage and audio</label>
@@ -3904,7 +3978,7 @@ HTML_TEMPLATE = """
     const data = prototypeSimulation.result();
     const model = prototypeSimulation.model();
     const independent = ['PPO V1','PPO V2'].includes(model);
-    const preset = document.getElementById('unity-preset');
+    const preset = document.getElementById('sim-quick');
     const scenario = prototypeSimulation.replaying() ? 'Replay' : preset.selectedOptions[0].textContent;
     const heading = [scenario, model, data?.ambient ? 'PROVISIONAL DHT22' : '',
       data?.decisionPhase || '',
@@ -4903,13 +4977,44 @@ HTML_TEMPLATE = """
     panel.textContent = prefix + signPreviewText(selectedNodeId, route);
   }
 
+  function renderSimulatedSigns(data) {
+    const strip = document.getElementById('sim-lamps');
+    const states = Object.entries(data?.routes || {}).map(([id,route]) => {
+      const lamp = buildingSignState(id,true,route);
+      const stop = lamp === 'STOP' || lamp === 'CROSS';
+      const style = !lamp ? '' : stop ? 'stop' : route.status === 'provisional' ? 'tentative' : 'lit';
+      return [id.slice(-2), lamp === 'CROSS' ? '✕ DOWN' : lamp || 'Unlit', style];
+    });
+    // Orbiting the model redraws the canvas, but need not rebuild the sign labels.
+    const key = JSON.stringify(states);
+    if (strip.dataset.states === key) return;
+    strip.dataset.states = key;
+    const hints = [];
+    if (states.some(([, , style]) => style === 'tentative')) hints.push('Amber arrows use estimated or incomplete information.');
+    if (states.some(([, action]) => action === 'Unlit')) hints.push('Unlit signs have no confirmed direction.');
+    if (states.some(([, action]) => action === '✕ DOWN')) hints.push('DOWN is the middle stair instruction at Node 22.');
+    if (states.some(([, action]) => action === 'STOP')) hints.push('STOP withholds a direction.');
+    document.getElementById('sim-legend').textContent = hints.join(' ');
+    strip.replaceChildren(...states.map(([node,action,style]) => {
+      const tile = document.createElement('span');
+      tile.className = style;
+      tile.textContent = 'Node ' + node;
+      const text = document.createElement('b');
+      text.textContent = action;
+      tile.append(text);
+      return tile;
+    }));
+  }
+
   function renderBuildingModel() {
     if (previewTab === 'simulation') {
       const active=prototypeSimulation.enabled();
       document.getElementById('shared-model').hidden=!active;
       simPng.disabled=!active || !prototypeSimulation.result();
-      simBanner.textContent=!active ? 'Simulation inactive. Hardware control must be off.' :
-        simPng.disabled ? prototypeSimulation.messageForMap() : simulationCaption().join(' / ');
+      const data = active && prototypeSimulation.result();
+      simBanner.textContent=!active ? (simEnabled.disabled ? 'Simulation inactive. Hardware control must be off.' : 'Enable simulation to preview signs.') :
+        !data ? prototypeSimulation.messageForMap() : simulationCaption()[0];
+      renderSimulatedSigns(data);
       if (!active) return;
     } else document.getElementById('shared-model').hidden=false;
     renderBuildingNodeList();
@@ -4919,7 +5024,7 @@ HTML_TEMPLATE = """
     document.getElementById('building-sign-source').textContent = simulation
       ? `Model signs · ${prototypeSimulation.replaying() ? 'Recorded simulation' : 'Simulated states'}`
       : 'Model signs · Device-reported states (software feedback)';
-    if (systemEnabled && hardwareEnabled) {
+    if (systemEnabled && hardwareEnabled && hardwareMode !== 'demo') {
       document.getElementById('building-sign-source').textContent += ' · Hardware enabled on live data';
     }
     const canvas = document.getElementById('building-model-canvas');
@@ -5502,7 +5607,7 @@ HTML_TEMPLATE = """
     document.getElementById('selected-auto').textContent = node?.override ? 'Return to Auto' : 'Auto';
     document.getElementById('control-guidance').textContent = !systemEnabled
       ? 'System off · Signs, audio and imaging paused.' : prototypeSimulation.enabled()
-      ? 'Simulation and replay cannot operate devices. Any enabled hardware continues using live data.'
+      ? 'Use the Simulation tab for supervised sign tests. Replay is preview only.'
       : !hardwareEnabled ? 'Enable hardware control in Settings for a supervised test.'
       : 'Choose a sign to override Auto. Audio plays once. Acknowledgment confirms software state only.';
     setCommandAvailability(document.getElementById('selected-node-controls'), node);
@@ -5510,7 +5615,7 @@ HTML_TEMPLATE = """
     resume.hidden = !(node?.override && node.test_mode === 'disabled');
     resume.style.display = resume.hidden ? 'none' : '';
     resume.textContent = 'Resume ' + (node?.override_command || 'override');
-    resume.disabled = !systemEnabled || !hardwareEnabled || !socket.connected ||
+    resume.disabled = hardwareMode === 'demo' || !systemEnabled || !hardwareEnabled || !socket.connected ||
       prototypeSimulation.enabled() || !node || nodeFreshness(node) !== 'online' ||
       !node.system_on || node.reported_armed !== false || node.reported_sign !== 'STOP';
   }
@@ -5978,7 +6083,7 @@ HTML_TEMPLATE = """
 
   // ── NODE CONTROLS ──────────────────────────
   function canControl(node) {
-    return systemEnabled && socket.connected && hardwareEnabled && !prototypeSimulation.enabled() &&
+    return systemEnabled && socket.connected && hardwareEnabled && hardwareMode !== 'demo' && !prototypeSimulation.enabled() &&
       nodeFreshness(node) === 'online' && node.test_mode === 'active' && node.reported_armed;
   }
 
@@ -6085,7 +6190,7 @@ HTML_TEMPLATE = """
   const passageFeedback = document.getElementById('passage-feedback');
   let passageBusy = false;
   function reportsEnabled() {
-    return systemEnabled && hardwareEnabled && socket.connected && !switchingHardware && !prototypeSimulation.enabled();
+    return systemEnabled && hardwareEnabled && hardwareMode !== 'demo' && socket.connected && !switchingHardware && !prototypeSimulation.enabled();
   }
   async function refreshPassages(write = false) {
     if (!reportsEnabled() || !passagePanel.open || passageBusy) return;
@@ -6125,6 +6230,63 @@ HTML_TEMPLATE = """
   passagePanel.addEventListener('toggle', () => refreshPassages());
   setInterval(() => refreshPassages(), 1000);
 
+  const demoSend = document.getElementById('demo-send');
+  const demoStop = document.getElementById('demo-stop');
+  const demoStatus = document.getElementById('demo-status');
+  let demoBusy = false, demoNote = '', demoUntil = 0, demoFrame = null;
+
+  function renderDemo() {
+    const testing = hardwareMode === 'demo';
+    const frame = prototypeSimulation.demoFrame();
+    const connected = socket.connected && systemEnabled;
+    demoSend.disabled = demoBusy || !connected || !frame || switchingHardware || (hardwareEnabled && !testing);
+    demoStop.disabled = !socket.connected || (!testing && !demoBusy);
+    const seconds = Math.max(0,Math.ceil((demoUntil-Date.now())/1000));
+    const message = !socket.connected ? 'Disconnected. Board status unknown.' :
+      testing ? 'Hardware test active' + (seconds ? ' ('+seconds+' s)' : '') + '. Edits stay in preview until sent.' :
+      hardwareEnabled ? 'Disable live hardware control before a bench test.' :
+      !systemEnabled ? 'Turn the system on to test the signs.' :
+      !simEnabled.checked ? 'Enable simulation to edit readings.' :
+      document.getElementById('sim-algorithm').value !== 'graph' ? 'Choose Hazard-aware graph to send a validation case.' :
+      'Preview only. Send a snapshot to isolated test boards for up to 60 seconds.';
+    demoStatus.textContent = message + ' ' + demoNote;
+    for (const cell of document.querySelectorAll('[data-board]')) {
+      const id = cell.dataset.board, n = overviewNodes[id];
+      const online = socket.connected && n && nodeFreshness(n)==='online';
+      cell.textContent = !online ? 'Offline' : !testing ? n.reported_sign || 'Idle' :
+        demoFrame && !demoFrame.targets.includes(id) ? 'Skipped' :
+        n.test_mode==='disabled' ? 'Disarmed' :
+        n.sign_acknowledged && (!demoFrame || demoFrame.preview[id]===n.reported_sign) ?
+          n.reported_sign+' confirmed' : 'Pending';
+    }
+  }
+  demoSend.onclick = () => {
+    const frame = prototypeSimulation.demoFrame();
+    if (!frame || demoSend.disabled) return;
+    const summary = Object.entries(frame.preview).map(([id,v])=>id.slice(-2)+' '+v).join(' / ');
+    if (!confirm('Isolated prototype boards only. Signs and audio may activate for 60 seconds. Never use for occupied evacuation paths. Send to ready boards? '+summary)) return;
+    demoBusy=true;
+    demoNote='Waiting for server...';
+    renderDemo();
+    socket.timeout(5000).emit('start_sign_demo', {...frame,bench_confirmed:true}, (err,res)=>{
+      demoBusy=false;
+      demoNote=err ? 'Request unconfirmed. Check boards.' : res.error || '';
+      if (res?.targets) {
+        demoUntil=Date.now()+60000;
+        demoFrame={targets:res.targets,preview:frame.preview};
+        demoNote=res.targets.length+' of 5 boards selected.';
+      }
+      renderDemo();
+    });
+  };
+  function stopDemo() {
+    if (socket.connected && (hardwareMode==='demo'||demoBusy)) socket.emit('stop_sign_demo');
+  }
+  demoStop.onclick=stopDemo;
+  simEnabled.addEventListener('change',()=>{if (!simEnabled.checked) stopDemo();});
+  window.addEventListener('pagehide',stopDemo);
+  setInterval(()=>{if (previewTab==='simulation') renderDemo();},1000);
+
   function renderHardwareSwitch() {
     const toggle = document.getElementById('hardware-switch');
     const mode = document.getElementById('hardware-mode');
@@ -6133,7 +6295,8 @@ HTML_TEMPLATE = """
     const simulation = prototypeSimulation.enabled();
     toggle.disabled = switchingHardware || ((!systemEnabled || !socket.connected || simulation) && !hardwareEnabled);
     mode.disabled = hardwareEnabled || toggle.disabled;
-    prototypeSimulation.setHardwareLock(hardwareEnabled || switchingHardware);
+    prototypeSimulation.setHardwareLock((hardwareEnabled && hardwareMode !== 'demo') || switchingHardware);
+    renderDemo();
     passageButton.disabled = passageBusy || !reportsEnabled();
     if (!reportsEnabled()) {
       passageList.replaceChildren();
@@ -6143,11 +6306,17 @@ HTML_TEMPLATE = """
       ? 'System off · Hardware must be enabled separately'
       : !socket.connected
       ? 'Server connection unavailable. Hardware state unknown.'
+      : hardwareMode === 'demo' ? 'Bench test active. Turn off to disarm.'
       : hardwareEnabled ? 'On · ' + (hardwareMode === 'v5' ? 'Verified PPO V5' : 'Deterministic live routing') + ' · Uncertain routes hold STOP.'
       : simulation ? 'Off · Exit simulation or replay before enabling hardware.' : 'Off · Monitoring only';
   }
 
   function applyHardwareStatus(state) {
+    if (hardwareMode==='demo' && !state.enabled) {
+      demoFrame=null;
+      demoUntil=0;
+      demoNote=state.unconfirmed?.length ? 'Check disarm on '+state.unconfirmed.join(', ') : 'Test ended. Verify board states.';
+    }
     hardwareEnabled = state.enabled;
     hardwareMode = state.mode || 'graph';
     document.getElementById('hardware-mode').value = hardwareMode;

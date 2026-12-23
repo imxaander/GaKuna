@@ -261,14 +261,17 @@ const GakunaSimulation = (() => {
       if (recordings.value) exportLink.href = `/api/prototype/recordings/${recordings.value}?download=1`;
       replaySnapshot.hidden = !replay;
       algorithm.disabled = !!replay || !enabled.checked;
-      quick.disabled = inputs.disabled;
+      preset.disabled = inputs.disabled;
+      custom.disabled = inputs.disabled || hardwareLock;
+      custom.hidden = !!replay;
       decisionButtons.forEach(btn => {
         btn.disabled = inputs.disabled;
         btn.setAttribute('aria-pressed',String(btn.dataset.decision === preset.value));
       });
       if (detail) detail.hidden = !decisionCase() || inputs.disabled;
       inventory.disabled = inputs.disabled;
-      quick.value = preset.value;
+      syncCustom();
+      syncDemoTable();
     }
 
     function update(messageText) {
@@ -295,9 +298,12 @@ const GakunaSimulation = (() => {
     const mapReport = document.getElementById('map-report');
     const reports = {};
     const demos = JSON.parse(document.getElementById('unity-demos').textContent);
-    const preset = document.getElementById('unity-preset');
+    const preset = document.getElementById('sim-quick');
     const note = document.getElementById('preset-note');
-    const quick = document.getElementById('sim-quick');
+    const custom = document.getElementById('sim-custom');
+    const help = document.getElementById('sim-help');
+    const heatTarget = document.getElementById('sim-heat-target');
+    const linkControls = custom.querySelectorAll('[data-quick-link]');
     const inventory = document.getElementById('sim-inventory');
     inventory.onclick = () => {
       baseline = null;
@@ -331,7 +337,7 @@ const GakunaSimulation = (() => {
       {name:'Conflicting reports', start:21, camera:'CLEAR,BLOCKAGE'},
       {name:'Expired blockage', start:21, camera:'stale'}
     ];
-    for (const select of [quick, preset]) {
+    function addScenarios(select) {
       select.append(new Option('Node 21 camera route · PPO V6.1', 'camera-route'));
       if (decisions.length) {
         const group = document.createElement('optgroup');
@@ -347,11 +353,15 @@ const GakunaSimulation = (() => {
       });
       select.append(group);
     }
+    addScenarios(preset);
+
     function loadValidation(test) {
       const start = document.getElementById('sim-start');
-      algorithm.value = test.coverage ? 'v61' : 'graph';
-      start.value = 'node_'+test.start;
-      start.dispatchEvent(new Event('change'));
+      if (!test.custom) {
+        algorithm.value = test.coverage ? 'v61' : 'graph';
+        start.value = 'node_'+test.start;
+        start.dispatchEvent(new Event('change'));
+      }
       const timestamp = Date.now()/1000;
       const nodes = {}, segments = {};
       inputs.querySelectorAll('[data-sim-node]').forEach(field => {
@@ -370,10 +380,147 @@ const GakunaSimulation = (() => {
       });
       loadDemo({snapshot:{timestamp,nodes,segments}}, Boolean(test.camera));
     }
-    quick.onchange = () => {
-      preset.value = quick.value;
-      preset.dispatchEvent(new Event('change'));
+    // Keep the full editor as the single source of truth for the route request.
+    const shortLinks = {left, middle, right, exit:'floor1_exit|floor1_hall_mid'};
+    const segments = [...inputs.querySelectorAll('[data-sim-segment]')];
+    const readings = [...inputs.querySelectorAll('[data-sim-node]')];
+    const segmentFor = select => segments.find(s => s.dataset.simSegment === shortLinks[select.dataset.quickLink]);
+    for (const select of linkControls) {
+      const field = segmentFor(select);
+      for (const option of field.options) {
+        select.add(new Option(option.value === 'clear' ? 'Clear' :
+          option.value === 'elevated' ? 'Heat closure' : option.text, option.value));
+      }
+      select.onchange = () => {
+        if (cameraMode.checked || custom.disabled) return;
+        field.value = select.value;
+        field.dispatchEvent(new Event('input', {bubbles:true}));
+      };
+    }
+
+    // The compact controls edit the same fields used by presets and recordings.
+    const demoTable = document.querySelector('#demo-table tbody');
+    const cameraToggle = document.getElementById('demo-cameras');
+    const resetAll = document.getElementById('demo-reset');
+    const run = document.getElementById('demo-run');
+    const demoRows = ['11','12','21','22','23'].map((number,index) => {
+      const id = 'node_'+number;
+      const row = demoTable.insertRow();
+      row.insertCell().textContent = number+' / Cam '+(index+1);
+      const camera = inputs.querySelector('[data-sim-camera="'+(index+1)+'"]');
+      const sources = ['air','thermal'].map(key =>
+        readings.find(f => f.dataset.simNode===id && f.dataset.simSource===key));
+      sources.push(...camera.querySelectorAll('select'));
+      const fields = sources.map((source,i) => {
+        const field = source.cloneNode(true);
+        for (const key of Object.keys(field.dataset)) delete field.dataset[key];
+        field.setAttribute('aria-label', 'Node '+number+' '+['air','thermal','coverage','detection'][i]);
+        if (i===2) {
+          for (const option of field.options) {
+            option.text = ({[left]:'Left stairs',[middle]:'Middle stairs',[right]:'Right stairs',
+              [shortLinks.exit]:'Exit passage'})[option.value] || option.text.replaceAll('floor1 ','F1 ').replaceAll('floor2 ','F2 ');
+          }
+        }
+        if (i===3) for (const o of field.options) o.text=o.text.replace(/ test images?$/, '');
+        field.oninput = () => {
+          if (i===1) inputs.querySelector('[data-air-only="'+id+'"]').checked = false;
+          source.value = field.value;
+          source.dispatchEvent(new Event('input',{bubbles:true}));
+        };
+        row.insertCell().append(field);
+        return field;
+      });
+      const preview = row.insertCell();
+      row.insertCell().dataset.board = id;
+      return {id,fields,sources,preview};
+    });
+    cameraToggle.onchange = () => {
+      cameraMode.checked = cameraToggle.checked;
+      cameraMode.dispatchEvent(new Event('input',{bubbles:true}));
     };
+    resetAll.onclick = () => { algorithm.value='graph'; clearCase(); };
+    run.onclick = () => schedule();
+
+    function syncDemoTable() {
+      cameraToggle.checked = cameraMode.checked;
+      cameraToggle.disabled = run.disabled = resetAll.disabled = inputs.disabled || hardwareLock;
+      const data = selectedResult();
+      for (const {id,fields,sources,preview} of demoRows) {
+        fields.forEach((field,i) => {
+          if (field.value !== sources[i].value) field.value = sources[i].value;
+          field.placeholder = 'Missing';
+          field.disabled = run.disabled || (i>=2 && !cameraMode.checked) || (i===3 && !sources[2].value);
+        });
+        const route = data?.routes[id];
+        const sign = route && graphSign(id,route);
+        preview.textContent = !route ? '-' : sign==='CROSS' ? 'DOWN' : sign || 'Unlit';
+      }
+      document.getElementById('demo-hint').textContent = cameraMode.checked ?
+        'Choose coverage, then detection. Cameras replace manual passage inputs. Uncovered passages are unknown.' :
+        'Manual passage inputs active. Enable simulated cameras for detection tests. Leave a temperature blank for missing data.';
+    }
+
+    function demoFrame() {
+      if (!enabled.checked || replay || recording || busy || algorithm.value!=='graph' ||
+          !latest || latest.revision!==revision || !result) return null;
+      const preview = Object.fromEntries(Object.entries(result.routes).map(([id,route]) =>
+        [id,graphSign(id,route) || 'OFF']));
+      return {snapshot:latest.snapshot,preview};
+    }
+
+    function syncCustom() {
+      for (const select of linkControls) {
+        select.disabled = cameraMode.checked;
+        if (cameraMode.checked) select.selectedIndex = -1;
+        else select.value = segmentFor(select).value;
+      }
+      if (!enabled.checked || replay) { help.textContent = ''; return; }
+      const unknown = segments.filter(s => s.value === 'unknown').length;
+      const blocked = segments.filter(s => ['blocked','elevated'].includes(s.value)).length;
+      const missing = readings.filter(s => !s.value || Number(s.dataset.age) > 5);
+      const notes = [];
+      if (cameraMode.checked) notes.push('Camera reports replace manual passages. Uncovered links stay unknown.');
+      else notes.push((segments.length - unknown - blocked) + ' clear, ' + blocked + ' closed, ' + unknown + ' unknown.');
+      if (missing.length) notes.push('Missing or aged readings at ' +
+        [...new Set(missing.map(s => s.dataset.simNode.slice(-2)))].join(', ') + '.');
+      if (missing.length || unknown || cameraMode.checked) {
+        notes.push('New clear case restores all simulated readings and clears every passage.');
+      } else {
+        notes.push('Simulated air / surface temperatures. Add heat sets 45 / 80 °C. Reset heat sets 25 / 30 °C.');
+      }
+      const hot = readings.filter(s => s.dataset.simSource === 'air' && Number(s.value) > 25);
+      if (hot.length) notes.push('Air above 25 °C at ' + hot.map(s => s.dataset.simNode.slice(-2) + ' (' + s.value + ' °C)').join(', ') + '.');
+      help.textContent = notes.join(' ');
+    }
+
+    function clearCase() {
+      heatTarget.selectedIndex = 0;
+      preset.value = '';
+      // Match the clear validation inputs. Preserve the selected algorithm and start.
+      loadValidation({custom:true});
+    }
+    document.getElementById('sim-clear-case').onclick = clearCase;
+    document.getElementById('sim-edit').onclick = () => {
+      document.getElementById('sim-advanced').open = true;
+      inputs.scrollIntoView({block:'start'});
+    };
+    function setHeat(heated) {
+      const nodes = heatTarget.value.split(',').map(n => 'node_' + n);
+      for (const field of readings) {
+        if (!nodes.includes(field.dataset.simNode) || field.disabled) continue;
+        field.value = field.dataset.simSource === 'air' ? (heated ? 45 : 25) : (heated ? 80 : 30);
+        field.dataset.age = 0;
+      }
+      detachPreset();
+      schedule();
+    }
+    document.getElementById('sim-heat').onclick = () => setHeat(true);
+    document.getElementById('sim-cool').onclick = () => setHeat(false);
+    function detachPreset() {
+      // Paired presets use historic timestamps. Only carry a manually pinned baseline into custom edits.
+      if (decisionCase()) baseline = null;
+      preset.value = '';
+    }
     function loadDecision(c, step) {
       if (!c || inputs.disabled || replay || hardwareLock) return;
       phase = step;
@@ -418,7 +565,7 @@ const GakunaSimulation = (() => {
       else if (preset.value === 'camera-route') loadValidation({start:21, camera:'CLEAR', coverage:cameraRoute});
       else if (preset.value.startsWith('case-')) loadValidation(validationCases[Number(preset.value.slice(5))-1]);
       else if (preset.value !== '') loadDemo(demos[preset.value]);
-      else { baseline = null; schedule(); }
+      else clearCase();
     });
     document.getElementById('reset-profile').addEventListener('click', () => {
       preset.value = '';
@@ -553,10 +700,16 @@ const GakunaSimulation = (() => {
       }, 250);
     }
 
-    enabled.addEventListener('change', schedule);
+    let firstOpen = true;
+    enabled.addEventListener('change', () => {
+      if (firstOpen && enabled.checked && !replay) {
+        firstOpen = false;
+        clearCase();
+      } else schedule();
+    });
     inputs.addEventListener('input', event => {
       if (event.target === preset) return;
-      if (event.target !== mapReport) preset.value = '';
+      if (event.target !== mapReport) detachPreset();
       if (event.target.dataset.simNode) event.target.dataset.age = 0;
       const edge = event.target.dataset.simSegment;
       if (edge) reports[edge] = {condition: event.target.value, timestamp: Date.now() / 1000};
@@ -729,6 +882,7 @@ const GakunaSimulation = (() => {
       reporting: () => enabled.checked && mapReport.checked && !cameraMode.checked && !hardwareLock && !busy && !replay,
       replaying: () => !!replay,
       locked: () => busy || !!recording || !!replay,
+      demoFrame,
       result: selectedResult,
       model: () => replay ? 'Recorded graph' : algorithm.selectedOptions[0].textContent,
       messageForMap: () => comparisonState || message,

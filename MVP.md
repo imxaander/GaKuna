@@ -17,11 +17,19 @@ Open http://127.0.0.1:8080 on the laptop. For read-only access from this laptop,
 
 The package contains no real database, field records or firmware. A fresh extraction creates a new registry. To retain existing registration and power settings, stop the old server, back up the existing database and set GAKUNA_DATABASE_PATH to its absolute path before launch. Baseline CSVs are written in baseline_sessions beside the database. No rollback of firmware is needed. To revert, stop the new server and return to the previous installation and backup.
 
+## Simulation bench demonstration
+
+Use isolated prototype boards and the localhost dashboard with the main system on and live hardware control off. In **Simulation**, choose a validation case or edit the five rows. To test a camera, enable simulated cameras and choose its coverage and detection. Camera mode replaces manual passage states. Uncovered passages are unknown.
+
+Check the **Hazard-aware graph** preview, then select **Send to hardware** and confirm. Ready boards arm at STOP before displaying the snapshot. Unlit sends OFF. DOWN uses CROSS with stair audio. The Board column shows device feedback. Verify light and sound at each board. Editing, resetting or rerunning changes only the preview. Send again to replace the snapshot and restart the 60-second timer.
+
+Select **Stop hardware test** to disarm. Leaving Simulation, disconnecting the controlling socket or reaching the timeout also ends the test. Check disarm before live testing. Live routing remains off. PPO comparisons and replay are preview only.
+
 ## Operator check
 
 1. Confirm the hardware switch starts off. Review Settings for five fresh nodes, five current air readings and a current Node 23 thermal report. Investigate missing inputs before starting the experiment. The other four nodes use ambient readings only.
-2. With hardware off, open the Simulation tab. Use the inventory defaults and set all 14 links clear for the baseline. Compare five starts and export JSON. Expect provisional ambient routes only. The strict reference withholds all directions with the installed profile. The V3 pilot repeated one fixed plan on its 40-case evaluation. Never present a substituted plan as a successful PPO prediction.
-3. Leave simulation and replay before supervised testing. Use one controlling browser tab. Enable hardware only with observers at the signs. Check protocol 3 and fresh telemetry. Firmware 1.5.0-test starts disarmed with LEDs and audio OFF. Legacy boards report disarmed STOP. Enabling hardware requests armed STOP before directions. Confirm each armed count and each reported sign. Without verified passage information Auto requests STOP. Simulation outputs, synthetic markers and provisional ambient routes cannot authorize physical arrows.
+2. With hardware off, open the Simulation tab. For the installed baseline, choose New clear case, then Edit all inputs and Apply installed sensors. This keeps all 14 simulated passages clear. Compare five starts and export JSON. Expect provisional ambient routes only. The strict reference withholds all directions with the installed profile. The V3 pilot repeated one fixed plan on its 40-case evaluation. Never present a substituted plan as a successful PPO prediction.
+3. Leave simulation and replay before supervised testing. Use one controlling browser tab. Enable hardware only with observers at the signs. Check protocol 3 and fresh telemetry. Firmware 1.5.0-test starts disarmed with LEDs and audio OFF. Legacy boards report disarmed STOP. Enabling hardware requests armed STOP before directions. Confirm each armed count and each reported sign. Without verified passage information Auto requests STOP. Live Auto ignores simulation outputs, synthetic markers and provisional ambient routes.
 4. For each node, check a manual command against the physical sign and audible prompt. Record the request, firmware report, observed response and any difference. Return to Auto and confirm the expected STOP. Do not interpret the shared red indicator as a verified stair cue.
 5. In a controlled test, interrupt one connection. Verify the device watchdog response in person, confirm the other four remain connected and confirm the returning node stays disarmed. Check the device before switching hardware off and on. This affects all five nodes. An acknowledgment is not proof of light or sound.
 6. Stop hardware explicitly before leaving. Closing the tab does not stop the server. Verify the physical outputs, switch the main system off and on and check that hardware remains disabled. End recording and download the CSV before stopping the server.
@@ -78,8 +86,17 @@ The laptop run still needs confirmation with the five installed boards, includin
 
 ## Simulation tab and capture
 
+### Build a custom simulation
+
+1. With hardware control off, open **Simulation**. The first custom case assumes all 14 passages are clear and all five nodes have synthetic readings of 25 °C air and 30 °C surface. **New clear case** restores these values, clears camera reports and pinned history, and keeps your algorithm and start.
+2. Select **PPO V6.1** and **Node 22**. Use the four passage selectors beside the map to block the middle stairs. Choose **Right side** and press **Add heat**. The shortcut sets 45 °C air and 80 °C surface at Nodes 12 and 23 where those inputs are enabled. **Reset heat** restores only the selected location.
+3. Check the five labels above the map. Left and right refer to the sign face. Amber marks tentative guidance, including estimated temperatures between sensors. A red cross at Node 22 represents the middle stair command. STOP withholds a direction. In graph mode, unlit signs indicate an unconfirmed direction.
+4. **Edit all inputs** opens precise temperatures, camera coverage, all 14 passages, and comparison tools. Camera mode replaces manual passage inputs. To recover from missing observations, restore the missing values or start a new clear case. These simulations do not operate the physical signs.
+
+### Compare with the installed layout
+
 For the final research checkpoint, load a scenario in **Simulation**, choose
-**Apply installed sensors** for the Node 23 layout, and select **PPO V6.1**.
+**Edit all inputs** and **Apply installed sensors** for the Node 23 layout, and select **PPO V6.1**.
 The map displays the original joint proposal from seed 41209. The comparison
 table shows the reference plan separately. The reference maximizes exits
 before minimizing heat-adjusted cost. Agreement on exit counts alone does
@@ -148,7 +165,7 @@ Exit code 0 means all five nodes reported protocol 3, system on, disarmed OFF (l
 
 ## Unity scenarios
 
-Open Simulation and select a scenario. The six choices match the numbered shortcuts in the VisualTraining scene. Both read UnitySimulation/Assets/Resources/DemoEpisodes.json. Each app runs independently. Use Heuristic in Unity to compare with the dashboard map.
+Open Simulation and select a scenario. The six choices match the numbered shortcuts in the VisualTraining scene. Both read UnitySimulation/Assets/Resources/DemoEpisodes.json. Each app runs independently. For PPO V6.1, choose Six demos in Unity and select the matching dashboard preset with PPO V6.1 and the same starting node.
 
 All five nodes have synthetic thermal readings in these scenarios. Case 4 hides the obstacle from the router. Case 5 keeps the six-second thermal delay until you edit that reading. Restore installed sensor defaults returns to four ambient-only nodes, Node 23 thermal and unknown segments. No device settings change.
 
