@@ -255,6 +255,8 @@ hardware_enabled = False
 hardware_mode = "graph"
 hardware_model = None
 hardware_lock = threading.RLock()
+# Only the owning local socket can replace a frozen demonstration frame.
+demo_session = None
 passage_reports = {}
 PASSAGE_TTL = 30
 SOUND_TRACKS      = {
@@ -592,6 +594,8 @@ class NodeState:
 
     def send_command(self, command, *, automatic=False):
         with self.lock:
+            if hardware_mode == "demo" and not automatic:
+                return False
             if not self.ready() or (command not in VALID_COMMANDS and
                                     not (automatic and command == "CROSS" and self.audio_ready)):
                 return False
@@ -617,7 +621,7 @@ class NodeState:
 
     def send_sound(self, track):
         with self.lock:
-            if type(track) is not int or track not in SOUND_TRACKS or not self.ready() or not self.audio_ready:
+            if hardware_mode == "demo" or type(track) is not int or track not in SOUND_TRACKS or not self.ready() or not self.audio_ready:
                 return False
             if self.sound_seq != self.sound_ack:
                 return False
@@ -796,9 +800,45 @@ def verified_output(node, current, event, by_id):
     return sign, source, next_point
 
 
+def stop_sign_demo():
+    """Called under hardware_lock. Never switch automatically to live routing."""
+    global hardware_enabled, hardware_mode, demo_session
+    if hardware_mode != "demo":
+        return
+    targets = demo_session["targets"]
+    hardware_enabled, hardware_mode, demo_session = False, "graph", None
+    failed = []
+    for node in targets:
+        if node.set_test_mode(False, standby=True):
+            failed.append(node.id)
+        socketio.emit("node_update", node.to_dict())
+    socketio.emit("hardware_control", dict(enabled=False, mode="graph", unconfirmed=failed))
+    return failed
+
+
+def demo_cycle():
+    if time.monotonic() >= demo_session["until"]:
+        stop_sign_demo()
+        return
+    for node in demo_session["targets"]:
+        with node.lock:
+            node.test_heartbeat()
+            sign = demo_session["signs"][node.id]
+            if node.ready():
+                node.decision = "Simulation demo"
+                if not node.send_command(sign, automatic=True):
+                    node.set_test_mode(False, standby=True)
+        socketio.emit("node_update", node.to_dict())
+    if all(n.test_mode == "disabled" for n in demo_session["targets"]):
+        stop_sign_demo()
+
+
 def control_cycle(*, arm=False):
     with hardware_lock:
         if not system_enabled or not hardware_enabled:
+            return
+        if hardware_mode == "demo":
+            demo_cycle()
             return
         fleet = node_snapshot()
         by_id = {n.id: n for n in fleet}
@@ -1842,7 +1882,7 @@ def passage_status(mapped, now):
 @app.route("/api/hardware-control/passages", methods=["GET", "POST"])
 def supervised_passages():
     with hardware_lock:
-        if not system_enabled or not hardware_enabled:
+        if not system_enabled or not hardware_enabled or hardware_mode == "demo":
             return jsonify(error="Enable supervised hardware control first"), 409
         if request.method == "POST":
             if (request.remote_addr not in ("127.0.0.1", "::1")
@@ -2089,6 +2129,7 @@ def system_power():
             return jsonify(error="Use the local dashboard"), 403
         if data["enabled"] == system_enabled:
             return jsonify(enabled=system_enabled)
+        stop_sign_demo()
         system_enabled = system_setting(data["enabled"])
         passage_reports.clear()
         hardware_enabled = False
@@ -2295,6 +2336,9 @@ def hardware_control():
             return jsonify(error="Use the local dashboard"), 403
         if data["enabled"] and not system_enabled:
             return jsonify(error="Turn the main system on first"), 409
+        if hardware_mode == "demo" and not data["enabled"]:
+            failed = stop_sign_demo()
+            return jsonify(enabled=False, mode="graph", unconfirmed=failed)
         newly_enabled = data["enabled"] and not hardware_enabled
         if data["enabled"]:
             requested = data.get("mode", hardware_mode if hardware_enabled else "graph")
@@ -2401,6 +2445,76 @@ def local_control(handler):
     return checked
 
 
+def demo_signs(snapshot):
+    # Recompute on the server. Never accept raw board commands from the preview.
+    routes = calculate_simulated_snapshot(snapshot)["routes"]
+    signs = {}
+    for node_id, route in routes.items():
+        if route["status"] == "no_route":
+            signs[node_id] = "STOP"
+        elif route["status"] == "provisional":
+            signs[node_id] = "OFF"
+        elif route["status"] == "prototype":
+            signs[node_id] = SIGN_PREVIEW_MAP[node_id][route["points"][1]]["arrow"]
+        else:
+            raise ValueError("Unsupported route")
+    return signs
+
+
+@socketio.on("start_sign_demo")
+@local_control
+def start_sign_demo(data):
+    global hardware_enabled, hardware_mode, demo_session
+    if not isinstance(data, dict) or data.get("bench_confirmed") is not True:
+        return {"error": "Confirm an isolated prototype test first."}
+    try:
+        signs = demo_signs(data["snapshot"])
+        if signs != data.get("preview") or not signs:
+            raise ValueError("Preview changed")
+    except (ValueError, KeyError, TypeError, IndexError, OverflowError):
+        return {"error": "Invalid or changed preview. Run simulation again."}
+    with hardware_lock:
+        if not system_enabled:
+            return {"error": "Turn the system on first."}
+        if hardware_enabled and (hardware_mode != "demo" or demo_session["owner"] != request.sid):
+            return {"error": "Another hardware session is active."}
+        if hardware_enabled:
+            targets = [n for n in demo_session["targets"] if n.test_mode != "disabled"]
+            if any(signs[n.id] == "CROSS" and not n.audio_ready for n in targets):
+                return {"error": "DOWN requires working stair audio. Previous frame retained."}
+        else:
+            hardware_enabled, hardware_mode = True, "demo"
+            targets = []
+            for node in node_snapshot():
+                with node.lock:
+                    if node.id not in signs or node.override or (signs[node.id] == "CROSS" and not node.audio_ready):
+                        continue
+                    if node.set_test_mode(True) is None:
+                        targets.append(node)
+        if not targets:
+            hardware_enabled, hardware_mode, demo_session = False, "graph", None
+            socketio.emit("hardware_control", dict(enabled=False, mode="graph"))
+            return {"error": "No ready boards. Check connection, firmware and disarmed status."}
+        passage_reports.clear()
+        demo_session = dict(owner=request.sid, targets=targets, signs=signs, until=time.monotonic()+60)
+        socketio.emit("hardware_control", dict(enabled=True, mode="demo"))
+        return {"targets": [n.id for n in targets]}
+
+
+@socketio.on("stop_sign_demo")
+@local_control
+def on_stop_sign_demo():
+    with hardware_lock:
+        stop_sign_demo()
+
+
+@socketio.on("disconnect")
+def end_socket_demo(reason=None):
+    with hardware_lock:
+        if hardware_mode == "demo" and demo_session["owner"] == request.sid:
+            stop_sign_demo()
+
+
 @socketio.on('resume_override')
 @local_control
 def on_resume_override(data):
@@ -2409,7 +2523,7 @@ def on_resume_override(data):
     if not node:
         return {"results": {}}
     with hardware_lock, node.lock:
-        sent = (node.override and node.override_command == data.get("command")
+        sent = (hardware_mode != "demo" and node.override and node.override_command == data.get("command")
                 and node.set_test_mode(True) is None)
     socketio.emit("node_update", node.to_dict())
     return {"results": {node.id: sent}}

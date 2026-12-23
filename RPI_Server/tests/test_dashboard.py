@@ -20,6 +20,56 @@ import GAKUNA_SERVER_V3 as server
 
 
 class DashboardTests(unittest.TestCase):
+    def test_sign_demo_checks_preview_sends_and_disarms(self):
+        node = server.NodeState({"id":"node_11", "name":"Bench", "ip":"DHCP", "port":5001})
+        node.conn = Mock()
+        node.connected = True
+        node.last_seen_epoch = time.time()
+        report = dict(control_protocol=3, system_on=True, control_armed=False, control_sign="STOP",
+                      audio_ready=True, sign_ack=0, sound_ack=0)
+        node.update_control_report(report)
+        snapshot = dict(source="simulated", timestamp=100,
+                        nodes={k:dict(air=dict(value=25,timestamp=100), thermal=dict(value=30,timestamp=100))
+                               for k in server.SIGN_PREVIEW_MAP},
+                        segments={k:"clear" for k in server.EDGE_IDS})
+        frame = dict(bench_confirmed=True, snapshot=snapshot, preview={})
+        with patch.multiple(server, nodes={node.id:node}, system_enabled=True, hardware_enabled=False,
+                            hardware_mode="graph", demo_session=None), patch.object(server.socketio, "emit"), \
+             patch.object(server, "live_route_estimate") as live, \
+             server.app.test_request_context("/", environ_base={"REMOTE_ADDR":"127.0.0.1"}):
+            server.request.sid = "bench"
+            self.assertIn("error",server.start_sign_demo(frame))
+            node.conn.sendall.assert_not_called()
+            frame["preview"] = server.demo_signs(snapshot)
+            self.assertEqual(server.start_sign_demo(frame)["targets"],[node.id])
+            node.conn.sendall.assert_called_with(b"ARM_TEST\n")
+            node.update_control_report(dict(report,control_armed=True))
+            server.control_cycle()
+            node.conn.sendall.assert_called_with(b"SET:1:LEFT\n")
+            self.assertFalse(node.send_command("RIGHT"))
+            self.assertFalse(node.send_sound(1))
+            server.request.sid = "other"
+            self.assertIn("error",server.start_sign_demo(frame))
+            server.end_socket_demo()
+            self.assertTrue(server.hardware_enabled)
+            server.request.sid = "bench"
+            for seq, state, expected in [(2,"blocked","STOP"),(3,"unknown","OFF")]:
+                snapshot["segments"]["floor1_exit|floor1_hall_mid"] = state
+                frame["preview"] = server.demo_signs(snapshot)
+                self.assertIn("targets",server.start_sign_demo(frame))
+                server.control_cycle()
+                node.conn.sendall.assert_called_with(f"SET:{seq}:{expected}\n".encode())
+            server.demo_session["until"] = 0
+            server.control_cycle()
+            node.conn.sendall.assert_called_with(b"DISARM_TEST\n")
+            self.assertFalse(server.hardware_enabled)
+            live.assert_not_called()
+            node.update_control_report(report)
+            self.assertIn("targets",server.start_sign_demo(frame))
+            server.end_socket_demo()
+            self.assertFalse(server.hardware_enabled)
+            self.assertIsNone(server.demo_session)
+
     @patch.object(server, "LAN_ADDRESSES", {"192.168.7.54"})
     def test_lan_viewing(self):
         options = dict(base_url="http://192.168.7.54:8080", environ_base={"REMOTE_ADDR": "192.168.7.54"})
